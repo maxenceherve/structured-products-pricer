@@ -202,11 +202,10 @@ def coupon_sheet(
 ) -> Sheet:
     """Sheet of a coupon note priced by Monte Carlo (Greeks when computed)."""
     note, spec = terms.note, terms.spec
-    price, se = result["total"]
+    price = result["total"][0]
     levels, rows = coupon_scenarios(note, price)
     x = np.linspace(0.0, 160.0, 481)
     series = [("Capital paid back", np.asarray(note.redemption(x, False)), PRIMARY)]
-    series.append(("With the final coupon", np.asarray(note.maturity_payoff(x, False)), GUIDE))
     if len(rows) > 2:
         series.append(("Capital, barrier breached", np.asarray(note.redemption(x, True)), ACCENT))
     series.append(("Underlying", x, GUIDE))
@@ -232,18 +231,15 @@ def coupon_sheet(
     greek_rows: list[tuple[str, object]] = []
     for a in (greeks or {}).get("assets", []):
         greek_rows += [
-            (f"Delta {a['name']}", f"{a['delta'][0]:+.2f} ± {a['delta'][1]:.2f} %"),
-            (f"Gamma {a['name']}", f"{a['gamma'][0]:+.2f} ± {a['gamma'][1]:.2f} %"),
-            (f"Vega {a['name']}", f"{a['vega'][0]:+.3f} ± {a['vega'][1]:.3f} %"),
+            (f"Delta {a['name']}", f"{a['delta']:+.2f} %"),
+            (f"Gamma {a['name']}", f"{a['gamma']:+.2f} %"),
+            (f"Vega {a['name']}", f"{a['vega']:+.3f} %"),
         ]
     if greeks:
         theta, rho = greeks["theta"], greeks["rho"]
         greek_rows += [
-            (
-                "Theta (per day)",
-                "n/a" if theta is None else f"{theta[0]:+.4f} ± {theta[1]:.4f} %",
-            ),
-            ("Rho (per bp)", f"{rho[0]:+.4f} ± {rho[1]:.4f} %"),
+            ("Theta (per day)", "n/a" if theta is None else f"{theta:+.4f} %"),
+            ("Rho (per bp)", f"{rho:+.4f} %"),
         ]
     underlyings = [
         [n, m.spot, i, 100.0 * m.dividend_yield]
@@ -262,7 +258,7 @@ def coupon_sheet(
         note.name,
         spec.description,
         [
-            ("Price", f"{price:.2f} %", f"± {se:.2f} (Monte Carlo)"),
+            ("Price", f"{price:.2f} %", "Monte Carlo"),
             ("Issuer margin", f"{terms.issue_price - price:+.2f} %", "issue price − value"),
             ("Expected life", f"{result['life'][0]:.2f} y", "until called or matured"),
             ("Probability of loss", f"{100 * result['loss'][0]:.1f} %", "at maturity"),
@@ -293,9 +289,9 @@ def coupon_sheet(
             (
                 "Brick decomposition (common paths)",
                 (
-                    ["Brick", "Terms", "Price (%)", "Std error (%)"],
+                    ["Brick", "Terms", "Price (%)"],
                     [
-                        [r["Brick"], r["Terms"], r["Price (%)"], r["Error (%)"]]
+                        [r["Brick"], r["Terms"], r["Price (%)"]]
                         for r in brick_rows(note, result, greeks)
                     ],
                 ),

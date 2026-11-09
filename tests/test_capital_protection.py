@@ -150,7 +150,7 @@ def test_bonus_equal_to_the_protection_above_the_barrier_has_no_bonus_digital():
     )
     assert [leg.role for leg in note.legs] == [
         "Zero-coupon bond",
-        "Long call (participation)",
+        "Long call",
     ]
 
 
@@ -158,7 +158,7 @@ def test_strikes_are_read_at_the_true_moneyness():
     """With the underlying at 122 % of its initial level, a 108 % strike is at 88.5 % of spot."""
     market = market_at(1.22)
     note = cp.find_note("Bonus note").build({}, T, INITIAL)
-    long_call = next(leg for leg in note.legs if leg.role == "Long call (participation)")
+    long_call = next(leg for leg in note.legs if leg.role == "Long call")
     assert long_call.brick.strike == pytest.approx(108.0)
     assert long_call.brick.implied_vol(market) == pytest.approx(float(market.vol.vol(108.0, T)))
     vol_108 = long_call.brick.implied_vol(market)
@@ -230,7 +230,7 @@ def test_sharks_accept_every_monitoring():
     # observed more often, the up-and-out barrier is touched more often: the note is worth less
     assert values[Monitoring.EUROPEAN] > values[Monitoring.DISCRETE] > values[Monitoring.CONTINUOUS]
     roles = [leg.role for leg in spec.build({}, T, INITIAL, Monitoring.CONTINUOUS).legs]
-    assert roles[-1] == "Long one-touch (rebate)"
+    assert roles[-1] == "Long one-touch"
 
 
 def test_catalog_names_are_unique_and_found():
@@ -265,12 +265,10 @@ def test_bonus_protection_put_cancels_the_down_and_in_put_when_they_coincide():
     market = market_at(1.0)
     note = cp.find_note("Bonus note").build({"protection": 90.0, "barrier": 90.0}, T, INITIAL)
     values = dict(zip((leg.role for leg in note.legs), note.leg_values(market), strict=True))
-    assert values["Long put (capital protection)"] == pytest.approx(
-        -values["Short put down-and-in"]
-    )
+    assert values["Long put"] == pytest.approx(-values["Short put down-and-in"])
     assert note.legs[0].quantity == 90.0  # bond paying the barrier level
 
 
 def test_a_shark_without_participation_is_a_bond_plus_a_rebate_digital():
     note = cp.find_note("Shark note (up)").build({"participation": 0.0}, T, INITIAL)
-    assert [leg.role for leg in note.legs] == ["Zero-coupon bond", "Long digital call (rebate)"]
+    assert [leg.role for leg in note.legs] == ["Zero-coupon bond", "Long digital call"]

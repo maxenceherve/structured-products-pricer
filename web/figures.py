@@ -22,7 +22,6 @@ from web.options import Position
 # The ledger: ink lines, red ink for what is sold or lost, ledger green for the rest
 PRIMARY = "#1b2a41"
 GUIDE = "#9aa6b4"
-GREEN = "#1e6b57"
 RED = "#b3261e"
 LEVEL_COLORS = ("#1e6b57", "#b3261e", "#8a6d1d", "#46546b", "#6e7a8c")
 PAYOFF_LEVEL_COLORS = ("#8a6d1d", "#1e6b57", "#b3261e", "#46546b")
@@ -155,7 +154,11 @@ def _axis(today: float, levels: Sequence[float]) -> FloatArray:
 
 
 def option_payoff_figure(position: Position) -> go.Figure:
-    """Payoff of an option position; a barrier observed along the path is drawn in both cases."""
+    """Payoff of an option position; a barrier observed along the path is drawn in both cases.
+
+    A payoff that does not depend on the underlying (a box spread) is drawn against the
+    underlying itself, the delta-one line, to show it.
+    """
     strategy, spot = position.strategy, position.market.spot
     verticals = [
         (label, k)
@@ -176,11 +179,13 @@ def option_payoff_figure(position: Position) -> go.Figure:
             Curve("Barrier never touched", 100.0 * never / spot),
             Curve("Barrier touched", 100.0 * touched / spot, RED, "dash", 3.0),
         ]
+        flat = False
     else:
         paid = 100.0 * np.asarray(strategy.payoff(spots), dtype=np.float64) / spot
         curves = [Curve("Paid at maturity", paid)]
+        flat = bool(np.ptp(paid) < 1e-9)
     return payoff_chart(
-        x, curves, verticals, (), 100.0, "Underlying at maturity (% of today's spot)", False
+        x, curves, verticals, (), 100.0, "Underlying at maturity (% of today's spot)", flat
     )
 
 
@@ -205,16 +210,14 @@ def note_payoff_figure(note: Note, today_pct: float, *, underlying: bool = True)
 def coupon_payoff_figure(note: CouponNote, today_pct: float) -> go.Figure:
     """What a coupon note never called pays back at maturity, against the worst performance.
 
-    The capital in thick ink, flat above the barrier for every coupon note; the final coupon
-    apart, dashed: a conditional coupon steps up at its barrier, a certain one does not. With a
-    barrier observed along the path the capital is at risk only if it was breached: both shown.
+    The capital in thick ink, flat above the barrier for every coupon note. With a barrier
+    observed along the path the capital is at risk only if it was breached: both shown.
     """
     x = _axis(today_pct, [lv.value_pct for lv in note.levels])
     path_barrier = note.monitoring is not Monitoring.EUROPEAN and not note.barrier_breached
     capital = "Capital, barrier never breached" if path_barrier else "Capital paid back"
     curves = [
         Curve(capital, note.redemption(x, False)),
-        Curve("With the final coupon", note.maturity_payoff(x, False), GREEN, "dash", 2.0),
     ]
     if path_barrier:
         curves.append(

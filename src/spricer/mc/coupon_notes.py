@@ -32,7 +32,7 @@ LEG_NAMES = (
     "Coupons",
     "Redemption at call",
     "Redemption at maturity",
-    "Short down-and-in put (capital at risk)",
+    "Short down-and-in put",
 )
 
 

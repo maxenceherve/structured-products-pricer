@@ -199,10 +199,6 @@ def decomposition_view(store: dict[str, Any] | None, data: MarketData, active: s
     return html.Div(
         [
             ui.bricks_table(decomposition(position)),
-            ui.note(
-                "The position is the sum of these bricks, each priced in closed form at the "
-                "implied volatility of its own strike. In % of notional: " + ui.GREEK_UNITS_TEXT
-            ),
         ]
     )
 

@@ -1,6 +1,5 @@
-"""Product finder and equivalent constructions."""
+"""Product finder."""
 
-import numpy as np
 import pytest
 
 from spricer.finder import (
@@ -13,7 +12,6 @@ from spricer.finder import (
     find_card,
     recommend,
 )
-from spricer.packaging import equivalences
 from spricer.products.capital_protection import NOTE_CATALOG
 from spricer.products.coupon_notes import COUPON_NOTE_CATALOG
 from spricer.products.participation import (
@@ -113,31 +111,3 @@ def test_every_card_is_a_product_of_the_app():
         find_card("Unknown")
     with pytest.raises(ValueError, match="horizon"):
         recommend(Profile(View.RANGE, 100.0, Objective.INCOME, horizon=0.0))
-
-
-@pytest.mark.parametrize("view", list(View))
-def test_equivalent_constructions_share_payoff_value_and_greeks(market, view):
-    pairs = equivalences(view, market.spot, 2.0)
-    assert pairs
-    grid = np.linspace(0.0, 3.0 * market.spot, 601)
-    for pair in pairs:
-        a, b = pair.first.strategy, pair.second.strategy
-        np.testing.assert_allclose(a.payoff(grid), b.payoff(grid), atol=1e-9)
-        assert pair.cash_gap(market) == pytest.approx(0.0, abs=1e-9)
-        ga, gb = a.greeks(market), b.greeks(market)
-        for name in ("delta", "gamma", "vega"):
-            assert float(getattr(ga, name)) == pytest.approx(float(getattr(gb, name)), abs=1e-9)
-        assert pair.lesson
-
-
-def test_the_seller_receives_a_premium_and_posts_collateral(market):
-    bullish = equivalences(View.MILD_BULL, market.spot, 2.0)[0]
-    buyer, seller = bullish.first, bullish.second
-    assert buyer.option_premium(market) > 0.0
-    assert seller.option_premium(market) < 0.0
-    assert buyer.collateral(market) == 0.0
-    assert seller.collateral(market) == pytest.approx(20.0)  # width of the put spread
-    assert seller.bond() == pytest.approx(market.spot + 20.0)
-    cash_secured = equivalences(View.RANGE, market.spot, 1.0)[0].second
-    assert cash_secured.collateral(market) == pytest.approx(100.0)
-    assert cash_secured.bond() == pytest.approx(market.spot)

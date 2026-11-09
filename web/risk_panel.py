@@ -1,7 +1,7 @@
 """Hedging tab, the same on every product page: a static hedge of the Greeks.
 
-Shares of the underlying for the delta, listed options for the gamma and the vega, for the
-notional of the terms. It works on :class:`Subject`: the option position on an option page; on
+Shares of the underlying for the delta, and a listed option for the gamma, for the notional of
+the terms. It works on :class:`Subject`: the option position on an option page; on
 a note page the issuer who sold the note hedges it, underlying by underlying for a worst-of.
 """
 
@@ -27,7 +27,7 @@ from web.market import MarketData, funding_bp, market_from_data
 from web.notes import NotePosition, build_note, note_spec
 from web.options import Position, build_position, setup_of
 
-HEDGES = ("Delta", "Delta + gamma", "Delta + gamma + vega")
+HEDGES = ("Delta", "Delta + gamma")
 TAB = "hedging"
 
 
@@ -108,9 +108,9 @@ def coupon_subjects(greeks: dict[str, Any], data: MarketData) -> list[Subject]:
         market = underlying_market(row, data)
         spot = market.spot
         raw = Greeks(
-            -asset["delta"][0] / spot,
-            -100.0 * asset["gamma"][0] / spot**2,
-            -100.0 * asset["vega"][0],
+            -asset["delta"] / spot,
+            -100.0 * asset["gamma"] / spot**2,
+            -100.0 * asset["vega"],
             np.zeros(()),
             np.zeros(()),
         )
@@ -142,26 +142,22 @@ def subjects_of(
 # --- Layout ------------------------------------------------------------------------------------
 
 
-def _hedge_option(n: int, kind: str, maturity: float) -> dbc.Row:
+def _hedge_option() -> dbc.Row:
     return dbc.Row(
         [
-            dbc.Col(html.Div(f"Hedging option {n}", className="field-label pt-2"), width=3),
-            dbc.Col(ui.select(f"hedge{n}-kind", {"call": "Call", "put": "Put"}, kind), width=3),
+            dbc.Col(html.Div("Hedging option", className="field-label pt-2"), width=3),
+            dbc.Col(ui.select("hedge-kind", {"call": "Call", "put": "Put"}, "call"), width=3),
             dbc.Col(
-                dbc.InputGroup(
-                    [ui.number(f"hedge{n}-strike", 100.0, 5.0), dbc.InputGroupText("% K")]
-                ),
+                dbc.InputGroup([ui.number("hedge-strike", 100.0, 5.0), dbc.InputGroupText("% K")]),
                 width=3,
             ),
             dbc.Col(
-                dbc.InputGroup(
-                    [ui.number(f"hedge{n}-maturity", maturity, 0.25), dbc.InputGroupText("y")]
-                ),
+                dbc.InputGroup([ui.number("hedge-maturity", 0.25, 0.25), dbc.InputGroupText("y")]),
                 width=3,
             ),
         ],
         className="g-2 mb-2",
-        id=f"hedge{n}-row",
+        id="hedge-row",
     )
 
 
@@ -170,8 +166,7 @@ def hedging_tab() -> html.Div:
     return html.Div(
         [
             ui.field("Neutralise", ui.segmented("hedge-target", HEDGES, HEDGES[0])),
-            _hedge_option(1, "call", 0.25),
-            _hedge_option(2, "put", 2.0),
+            _hedge_option(),
             dcc.Loading(html.Div(id="hedge-static")),
         ]
     )
@@ -190,20 +185,22 @@ def _desk_row(name: Any, g: Greeks, spot: float, notional: float) -> list[Any]:
     ]
 
 
-def _hedge_block(subject: Subject, options: list[tuple[Any, Any, Any]]) -> list[Any]:
-    hedges = []
-    for kind, strike, maturity in options:
+def _hedge_block(subject: Subject, option: tuple[Any, Any, Any] | None) -> list[Any]:
+    hedge_option = None
+    if option is not None:
+        kind, strike, maturity = option
         if not strike or not maturity or strike <= 0 or maturity <= 0:
-            raise ValueError("Every hedging option needs a positive strike and maturity.")
-        option = EuropeanOption(
+            raise ValueError("The hedging option needs a positive strike and maturity.")
+        listed = EuropeanOption(
             "put" if kind == "put" else "call",
             strike / 100.0 * subject.market.spot,
             float(maturity),
         )
-        hedges.append(
-            (f"{option.kind}s K {strike:g}% {maturity:g}y", option.greeks(subject.market))
+        hedge_option = (
+            f"{listed.kind}s K {strike:g}% {maturity:g}y",
+            listed.greeks(subject.market),
         )
-    hedge = static_hedge(subject.greeks, tuple(hedges))
+    hedge = static_hedge(subject.greeks, hedge_option)
     spot, notional = subject.market.spot, subject.desk_notional
     rows = [_desk_row(subject.hedged, hedge.position, spot, notional)]
     for leg in hedge.legs:
@@ -231,48 +228,33 @@ def static_view(
     greeks: dict[str, Any] | None,
     active: str | None,
     target: str | None,
-    kind1: str | None,
-    strike1: float | None,
-    maturity1: float | None,
-    kind2: str | None,
-    strike2: float | None,
-    maturity2: float | None,
-) -> tuple[Any, dict[str, str], dict[str, str]]:
-    """Static hedge table and its reading, and which hedging options are needed."""
-    needed = HEDGES.index(target) if target in HEDGES else 0
-    rows_shown = (ui.SHOWN if needed >= 1 else ui.HIDDEN, ui.SHOWN if needed >= 2 else ui.HIDDEN)
+    kind: str | None,
+    strike: float | None,
+    maturity: float | None,
+) -> tuple[Any, dict[str, str]]:
+    """Static hedge table and its reading, and whether the hedging option is needed."""
+    gamma = target == HEDGES[1]
+    row_shown = ui.SHOWN if gamma else ui.HIDDEN
     if active != TAB:
-        return dash.no_update, *rows_shown
-    options = [(kind1, strike1, maturity1), (kind2, strike2, maturity2)][:needed]
+        return dash.no_update, row_shown
+    option = (kind, strike, maturity) if gamma else None
     try:
         subjects = subjects_of(store, data, greeks)
-        blocks = [_hedge_block(subject, options) for subject in subjects]
+        blocks = [_hedge_block(subject, option) for subject in subjects]
     except ValueError as exc:
-        return ui.error(str(exc)), *rows_shown
-    children: list[Any] = [piece for block in blocks for piece in block]
-    children.append(
-        ui.note(
-            "Quantities for the notional of the terms; Greeks per unit of the position, in % of "
-            "its notional. The neutralised Greeks show 0 in the total row."
-        )
-    )
-    return html.Div(children), *rows_shown
+        return ui.error(str(exc)), row_shown
+    return html.Div([piece for block in blocks for piece in block]), row_shown
 
 
 def register(app: dash.Dash) -> None:
     """Register the callback of the tab."""
     app.callback(
         Output("hedge-static", "children"),
-        Output("hedge1-row", "style"),
-        Output("hedge2-row", "style"),
+        Output("hedge-row", "style"),
         Input("product-store", "data"),
         Input("priced-market", "data"),
         Input("product-greeks", "data"),
         Input("product-tabs", "active_tab"),
         Input("hedge-target", "value"),
-        *[
-            Input(f"hedge{n}-{field}", "value")
-            for n in (1, 2)
-            for field in ("kind", "strike", "maturity")
-        ],
+        *[Input(f"hedge-{field}", "value") for field in ("kind", "strike", "maturity")],
     )(static_view)

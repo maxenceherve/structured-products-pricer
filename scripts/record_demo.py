@@ -5,7 +5,7 @@ speed of the machine. Start the app, then run this (Playwright stays out of the 
 dependencies, and it drives the Edge installed on the machine):
 
     uv run python -m web.app
-    uv run --with playwright python scripts/record_demo.py
+    uv run --with playwright --with pillow python scripts/record_demo.py
 """
 
 from __future__ import annotations

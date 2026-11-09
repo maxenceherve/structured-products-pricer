@@ -26,7 +26,6 @@ def test_the_page_asks_every_question():
         "finder-barrier",
     ):
         assert piece in text
-    assert "packaging" not in text
 
 
 def test_results_rank_explain_and_link():
@@ -40,7 +39,6 @@ def test_results_rank_explain_and_link():
     assert f"Every product, ranked ({len(CARDS)})" in text
     assert "ranking-table" in text
     assert "ranking-out" in text  # products that can lose more than accepted are greyed out
-    assert "packaging" not in text
 
 
 def test_a_larger_loss_and_a_barrier_change_the_ranking():

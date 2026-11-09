@@ -242,10 +242,12 @@ def test_headline_is_the_same_as_on_every_product(priced):
         "Vega",
         "Theta",
         "Rho",
-        "Issuer margin",
+        "for the notional",
         "product sheet",
     ):
         assert piece in text
+    for gone in ("\u00b1", "Issuer margin", "Expected life", "Probability of loss"):
+        assert gone not in text  # the price alone, as on every product
     assert "..." in text_of(page.price_headline(result, s, ONE, [], data, N))
     assert page.PRICING in text_of(page.kpis_view(None, None, s, ONE, [], data, N))
     assert page.PRICING in text_of(page.kpis_view(result, None, s, ONE, [], data, 5_000))
@@ -259,7 +261,7 @@ def test_payoff_tab(priced):
     out = page.payoff_view(result, s, ONE, [], data, N, "payoff")
     text = text_of(out)
     assert "With memory" in text
-    assert "hence the step" in text
+    assert "With the final coupon" not in text
     assert "Gain on the price paid" in text
     assert "Breakeven" in text
     # before the price, what is paid only
@@ -272,7 +274,6 @@ def test_payoff_tab(priced):
     assert "Capital, barrier breached during the life" in text
     assert "Gain if breached" in text
     assert "With memory" not in text
-    assert "hence the step" not in text  # a certain coupon: no step
     no_rows = text_of(page.payoff_view(None, path, [], [], data, N, "payoff"))  # today 100 %
     assert "today 100.0%" in no_rows
     assert "no coupon note" in text_of(page.payoff_view(None, None, ONE, [], data, N, "payoff"))
@@ -288,11 +289,11 @@ def test_the_capital_is_flat_above_the_barrier_on_every_coupon_note(name):
     above = np.linspace(note.protection_barrier + 0.5, 190.0, 60)
     capital = note.redemption(above, False)
     assert np.all(capital[above >= note.put_strike] == 100.0)
-    # the chart draws that line first, the final coupon apart
+    # the chart draws the capital paid back, the coupons apart
     out = page.payoff_view(None, store(name), ONE, [], default_data(), N, "payoff")
-    fig = out.children[0].figure
-    assert fig.data[-1].name == "Capital paid back"
-    assert fig.data[-2].name == "With the final coupon"
+    names = [t.name for t in out.children[0].figure.data]
+    assert names[-1] == "Capital paid back"
+    assert "With the final coupon" not in names
 
 
 def test_coupon_tab_shows_only_the_observation_schedule(priced):
@@ -325,7 +326,7 @@ def test_decomposition_tab_has_the_columns_of_every_product(priced):
     text = text_of(page.decomposition_view(result, greeks, s, ONE, [], data, N, "decomposition"))
     for column in ("Brick", "Terms", "Price (%)", "Delta (%)", "Theta (%)", "Rho (%)"):
         assert column in text
-    assert "Short down-and-in put (capital at risk)" in text
+    assert "Short down-and-in put" in text
     assert "par if at or above 100 %" in text
     assert "memory" in text
     no_greeks = text_of(page.decomposition_view(result, None, s, ONE, [], data, N, "decomposition"))
@@ -378,7 +379,7 @@ def test_greeks_tab():
     text = text_of(out)
     for greek in ("Delta", "Gamma", "Vega", "Theta", "Rho"):
         assert f'"children": "{greek}"' in text
-    assert "standard error" in text
+    assert "\u00b1" not in text  # no standard error on the Greeks
     assert page.COMPUTING not in text
 
 
@@ -415,20 +416,20 @@ def test_the_issuer_hedges_each_underlying():
     result = page.price_compute(s, rows, corr, data, N)
     greeks = page.greeks_compute(result, s, rows, corr, data, N)
     assert greeks is not None
-    args = ("call", 100.0, 0.25, "put", 100.0, 2.0)
-    out, _, _ = risk_panel.static_view(s, data, greeks, risk_panel.TAB, "Delta + gamma", *args)
+    args = ("call", 100.0, 0.25)
+    out, _ = risk_panel.static_view(s, data, greeks, risk_panel.TAB, "Delta + gamma", *args)
     text = text_of(out)
     assert "Issuer, short the note on Underlying 1" in text
     assert "Issuer, short the note on Underlying 2" in text
     assert "shares" in text
-    waiting, _, _ = risk_panel.static_view(s, data, None, risk_panel.TAB, "Delta", *args)
+    waiting, _ = risk_panel.static_view(s, data, None, risk_panel.TAB, "Delta", *args)
     assert "being computed" in text_of(waiting)
     subject = risk_panel.coupon_subjects(greeks, data)[0]
     desk = to_desk(subject.greeks, spot=subject.market.spot, notional=100.0)
     # the issuer is short: the holder's desk Greeks, with the opposite sign
-    assert 100.0 * float(desk.delta) == pytest.approx(-greeks["assets"][0]["delta"][0])
-    assert 100.0 * float(desk.gamma) == pytest.approx(-greeks["assets"][0]["gamma"][0])
-    assert float(desk.vega) == pytest.approx(-greeks["assets"][0]["vega"][0])
+    assert 100.0 * float(desk.delta) == pytest.approx(-greeks["assets"][0]["delta"])
+    assert 100.0 * float(desk.gamma) == pytest.approx(-greeks["assets"][0]["gamma"])
+    assert float(desk.vega) == pytest.approx(-greeks["assets"][0]["vega"])
 
 
 def link(result, greeks, s, rows, corr, data):

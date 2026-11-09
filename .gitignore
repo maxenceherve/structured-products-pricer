@@ -15,9 +15,6 @@ dist/
 coverage.xml
 htmlcov/
 
-# Notebooks
-.ipynb_checkpoints/
-
 # Editors and OS
 .vscode/
 .idea/

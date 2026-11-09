@@ -117,10 +117,9 @@ def test_spot_profile_matches_the_closed_form_greeks():
 
 def test_kpis_of_a_note():
     text = text_of(page.kpis(store("Participation note"), default_data()))
-    assert "Bond " in text
+    assert "for the notional" in text
     for greek in ("Delta", "Gamma", "Vega", "Theta", "Rho"):
         assert greek in text
-    assert "Bond " not in text_of(page.kpis(store("Bonus certificate"), default_data()))
     path = text_of(page.kpis(store("Bonus certificate", monitoring="continuous"), default_data()))
     assert "observed along the path" in path
     short = text_of(
@@ -256,7 +255,7 @@ def test_sheet_renders_every_part():
 
 
 def test_the_issuer_hedges_the_note_it_sold():
-    out, _, _ = risk_panel.static_view(
+    out, _ = risk_panel.static_view(
         store("Participation note"),
         default_data(),
         None,
@@ -265,9 +264,6 @@ def test_the_issuer_hedges_the_note_it_sold():
         "call",
         100.0,
         0.25,
-        "put",
-        100.0,
-        2.0,
     )
     text = text_of(out)
     assert "Issuer, short the participation note" in text

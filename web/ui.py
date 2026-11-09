@@ -170,10 +170,6 @@ GREEK_CELLS = {
     "Theta (%)": (4, "per day"),
     "Rho (%)": (4, "per basis point"),
 }
-GREEK_UNITS_TEXT = (
-    "Delta per +1 % on the underlying is Delta/100 %, Gamma the change of Delta (%) per +1 %, "
-    "Vega per volatility point, Theta per day, Rho per basis point."
-)
 
 
 def headline(
@@ -181,28 +177,23 @@ def headline(
     price: str,
     price_sub: str,
     greeks: Mapping[str, float | None] | None,
-    errors: Mapping[str, float] | None = None,
-    facts: Sequence[str] = (),
     sheet: Any = None,
     below: Sequence[Any] = (),
 ) -> html.Div:
     """The numbers at the top of every product page: the price and the five Greeks.
 
-    ``greeks`` None shows them as being computed, a Greek of None as not available; ``errors``
-    adds the Monte Carlo standard errors; ``facts`` are what else the product wants to say.
+    ``greeks`` None shows them as being computed, a Greek of None as not available.
     """
     cells = []
     for key, (digits, unit) in GREEK_CELLS.items():
         value = None if greeks is None else greeks[key]
         text = "..." if greeks is None else "n/a" if value is None else f"{value:+.{digits}f} %"
-        sub = f"± {errors[key]:.{digits}f} · {unit}" if errors and value is not None else unit
-        cells.append(kpi(key.removesuffix(" (%)"), text, sub))
+        cells.append(kpi(key.removesuffix(" (%)"), text, unit))
     return html.Div(
         [
             html.Div(name, className="position-name mb-2"),
             dbc.Row(kpi("Price", price, price_sub, featured=True), className="g-2"),
             dbc.Row(cells, className="g-2 headline-row"),
-            html.Div(" · ".join(facts), className="field-help mt-2") if facts else None,
             sheet,
             *below,
         ]
@@ -212,17 +203,14 @@ def headline(
 def bricks_table(rows: Sequence[Mapping[str, Any]]) -> dbc.Table:
     """The bricks of a product, the same table for every product: price and Greeks.
 
-    A row may carry ``Error (%)``, the Monte Carlo standard error of its price; a Greek of None
-    is not available (yet). More than one brick ends with a total row.
+    A Greek of None is not available (yet). More than one brick ends with a total row.
     """
     body = []
     for row in rows:
-        price = fmt(row["Price (%)"], 3)
-        error = row.get("Error (%)")
         cells: list[Any] = [
             html.Span(row["Brick"], className=side_class(row["Brick"])),
             row["Terms"],
-            price if error is None else html.Span([price, f" ± {error:.3f}"]),
+            fmt(row["Price (%)"], 3),
         ]
         for key in GREEK_CELLS:
             value = row[key]

@@ -148,10 +148,6 @@ def kpis(store: dict[str, Any] | None, data: MarketData) -> Any:
     except ValueError as exc:
         return ui.error(str(exc))
     price = position.value()
-    bond = position.bond_pct()
-    facts = [f"Underlying today {position.performance_pct:.1f} % of its initial level"]
-    if bond:
-        facts.insert(0, f"Bond {bond:.2f} % and options {price - bond:+.2f} %")
     warnings = []
     if position.monitoring is not Monitoring.EUROPEAN:
         warnings.append(
@@ -167,7 +163,6 @@ def kpis(store: dict[str, Any] | None, data: MarketData) -> Any:
         f"{price:.2f} %",
         f"{price / 100.0 * position.notional:,.0f} for the notional",
         desk_greeks(position.greeks(), position.market.spot),
-        facts=facts,
         sheet=ui.sheet_link(sheet_route.href({"store": store, "market": data})),
         below=warnings,
     )
@@ -217,10 +212,6 @@ def decomposition_view(store: dict[str, Any] | None, data: MarketData, active: s
     return html.Div(
         [
             ui.bricks_table(decomposition(position)),
-            ui.note(
-                "The note is replicated exactly by these bricks, each priced in closed form at "
-                "the implied volatility of its own strike. In % of notional: " + ui.GREEK_UNITS_TEXT
-            ),
         ]
     )
 

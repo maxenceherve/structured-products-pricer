@@ -294,11 +294,11 @@ def _brick_terms(note: CouponNote) -> dict[str, str]:
 def brick_rows(
     note: CouponNote, result: dict[str, Any], greeks: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
-    """The bricks on common paths then the total: price with its error, and Greeks if computed."""
+    """The bricks on common paths then the total: price, and Greeks if computed."""
     terms = _brick_terms(note)
     legs = (greeks or {}).get("legs", [{}] * len(LEG_NAMES))
     rows = []
-    for name, (value, se), leg in zip(LEG_NAMES, result["legs"], legs, strict=True):
+    for name, (value, _), leg in zip(LEG_NAMES, result["legs"], legs, strict=True):
         if name == LEG_NAMES[1] and not note.callable:
             continue
         rows.append(
@@ -306,17 +306,15 @@ def brick_rows(
                 "Brick": name,
                 "Terms": terms[name],
                 "Price (%)": value,
-                "Error (%)": se,
                 **{key: leg.get(key) for key in GREEKS},
             }
         )
-    now = greeks_now(greeks)[0] if greeks else dict.fromkeys(GREEKS)
+    now = greeks_now(greeks) if greeks else dict.fromkeys(GREEKS)
     rows.append(
         {
             "Brick": "Total",
             "Terms": "",
             "Price (%)": result["total"][0],
-            "Error (%)": result["total"][1],
             **now,
         }
     )
@@ -329,9 +327,9 @@ def greeks_json(greeks: NoteGreeks, basket: Basket, rows: Rows, notional: float)
         "assets": [
             {
                 "name": a.name,
-                "delta": _estimate(a.delta),
-                "gamma": _estimate(a.gamma),
-                "vega": _estimate(a.vega),
+                "delta": a.delta.value,
+                "gamma": a.gamma.value,
+                "vega": a.vega.value,
             }
             for a in greeks.assets
         ],
@@ -345,39 +343,24 @@ def greeks_json(greeks: NoteGreeks, basket: Basket, rows: Rows, notional: float)
             }
             for leg in greeks.legs
         ],
-        "theta": None if greeks.theta is None else _estimate(greeks.theta),
-        "rho": _estimate(greeks.rho),
+        "theta": None if greeks.theta is None else greeks.theta.value,
+        "rho": greeks.rho.value,
         "spots": [m.spot for m in basket.markets],
         "rows": rows,
         "notional": notional,
     }
 
 
-def greeks_now(greeks: dict[str, Any]) -> tuple[dict[str, float | None], dict[str, float]]:
-    """The Greeks of the note, all underlyings together, and their standard errors."""
-
-    def total(key: str) -> tuple[float, float]:
-        values = [a[key] for a in greeks["assets"]]
-        return sum(v for v, _ in values), sum(se**2 for _, se in values) ** 0.5
-
-    delta, gamma, vega = total("delta"), total("gamma"), total("vega")
-    theta, rho = greeks["theta"], greeks["rho"]
-    return (
-        {
-            "Delta (%)": delta[0],
-            "Gamma (%)": gamma[0],
-            "Vega (%)": vega[0],
-            "Theta (%)": None if theta is None else theta[0],
-            "Rho (%)": rho[0],
-        },
-        {
-            "Delta (%)": delta[1],
-            "Gamma (%)": gamma[1],
-            "Vega (%)": vega[1],
-            "Theta (%)": 0.0 if theta is None else theta[1],
-            "Rho (%)": rho[1],
-        },
-    )
+def greeks_now(greeks: dict[str, Any]) -> dict[str, float | None]:
+    """The Greeks of the note, all underlyings together."""
+    assets = greeks["assets"]
+    return {
+        "Delta (%)": sum(a["delta"] for a in assets),
+        "Gamma (%)": sum(a["gamma"] for a in assets),
+        "Vega (%)": sum(a["vega"] for a in assets),
+        "Theta (%)": greeks["theta"],
+        "Rho (%)": greeks["rho"],
+    }
 
 
 def schedule_rows(note: CouponNote, result: dict[str, Any] | None) -> list[list[Any]]:

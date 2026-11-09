@@ -240,20 +240,19 @@ def test_greeks_chart_shows_every_greek():
     assert len(fig.layout.shapes) == 6 * 2  # the two strikes on each panel
 
 
-HEDGE_ARGS = ("call", 100.0, 0.25, "put", 100.0, 2.0)
+HEDGE_ARGS = ("call", 100.0, 0.25)
 
 
 @pytest.mark.parametrize("target", risk_panel.HEDGES)
 def test_static_hedges_neutralise_their_greeks(target):
-    out, row1, row2 = risk_panel.static_view(
+    out, row = risk_panel.static_view(
         store("call", side="Short"), default_data(), None, risk_panel.TAB, target, *HEDGE_ARGS
     )
     text = text_of(out)
     assert "market maker" in text
     assert "shares" in text
-    needed = risk_panel.HEDGES.index(target)
-    assert row1["display"] == ("block" if needed >= 1 else "none")
-    assert row2["display"] == ("block" if needed == 2 else "none")
+    assert row["display"] == ("block" if target == "Delta + gamma" else "none")
+    assert risk_panel.HEDGES == ("Delta", "Delta + gamma")
 
 
 def view(s, target, *args):
@@ -276,10 +275,8 @@ def test_static_hedge_errors_and_hidden_tab():
     data = default_data()
     hidden = risk_panel.static_view(store("call"), data, None, "payoff", "Delta", *HEDGE_ARGS)
     assert hidden[0] is dash.no_update
-    no_strike = view(store("call"), risk_panel.HEDGES[1], "call", None, 0.25, "put", 1, 1)
+    no_strike = view(store("call"), risk_panel.HEDGES[1], "call", None, 0.25)
     assert "positive strike" in text_of(no_strike[0])
-    same = view(store("call"), risk_panel.HEDGES[2], "call", 100, 1, "call", 100, 1)
-    assert "proportional" in text_of(same[0])
     assert view(store("call"), None, *HEDGE_ARGS)[1]["display"] == "none"
 
 
@@ -292,6 +289,13 @@ def test_static_reading_of_a_flat_gamma_position():
     lines = ex.static_reading(hedge, 10, short=False)
     assert not any("gamma**" in line for line in lines)
     assert "short gamma at today's spot" in lines[-1]
+
+
+def test_only_a_flat_payoff_is_drawn_against_the_underlying():
+    names = [t.name for t in figures.option_payoff_figure(position("box-spread")).data]
+    assert "Underlying" in names  # the delta-one line next to a payoff that does not move
+    names = [t.name for t in figures.option_payoff_figure(position("call")).data]
+    assert "Underlying" not in names
 
 
 def test_european_barrier_payoff_has_no_two_scenarios():

@@ -164,9 +164,9 @@ def participation_note(
         raise ValueError("the cap must be above the participation strike")
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
-    b.option("Long call (participation)", "call", strike, participation)
+    b.option("Long call", "call", strike, participation)
     if cap is not None:
-        b.option("Short call (cap)", "call", cap, -participation)
+        b.option("Short call", "call", cap, -participation)
 
     def formula(p: FloatArray) -> FloatArray:
         width = None if cap is None else cap - strike
@@ -196,9 +196,9 @@ def bearish_participation_note(
         raise ValueError("the floor must be below the participation strike")
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
-    b.option("Long put (participation)", "put", strike, participation)
+    b.option("Long put", "put", strike, participation)
     if floor is not None:
-        b.option("Short put (gain limit)", "put", floor, -participation)
+        b.option("Short put", "put", floor, -participation)
 
     def formula(p: FloatArray) -> FloatArray:
         width = None if floor is None else strike - floor
@@ -251,7 +251,7 @@ def shark_note(
     b.bond("Zero-coupon bond", protection)
     barrier_type: BarrierType = "up-and-out" if up else "down-and-out"
     b.barrier_option(
-        f"Long {kind} {barrier_type} (participation)",
+        f"Long {kind} {barrier_type}",
         kind,
         barrier_type,
         strike,
@@ -262,7 +262,7 @@ def shark_note(
     )
     european = monitoring is Monitoring.EUROPEAN
     b.one_touch(
-        f"Long digital {kind} (rebate)" if european else "Long one-touch (rebate)",
+        f"Long digital {kind}" if european else "Long one-touch",
         direction,
         barrier,
         rebate,
@@ -319,17 +319,17 @@ def bonus_note(
         # protection: a bond paying the barrier level, a protection put, and a short
         # down-and-in put that hands the underlying's fall below the barrier to the investor.
         b.bond("Zero-coupon bond", barrier)
-        b.option("Long put (capital protection)", "put", protection, 100.0)
+        b.option("Long put", "put", protection, 100.0)
         b.barrier_option(
             "Short put down-and-in", "put", "down-and-in", barrier, barrier, -100.0, monitoring
         )
-        b.digital("Long digital call (bonus)", "call", barrier, bonus - barrier)
+        b.digital("Long digital call", "call", barrier, bonus - barrier)
     else:
         b.bond("Zero-coupon bond", protection)
-        b.digital("Long digital call (bonus)", "call", barrier, bonus - protection)
-    b.option("Long call (participation)", "call", strike, participation)
+        b.digital("Long digital call", "call", barrier, bonus - protection)
+    b.option("Long call", "call", strike, participation)
     if cap is not None:
-        b.option("Short call (cap)", "call", cap, -participation)
+        b.option("Short call", "call", cap, -participation)
 
     def formula(p: FloatArray) -> FloatArray:
         width = None if cap is None else cap - strike
@@ -372,10 +372,10 @@ def twin_win_note(
         raise ValueError("the downside limit (floor) must be below the put strike")
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
-    b.option("Long call (upside)", "call", call_strike, participation_up)
-    b.option("Short call (upside cap)", "call", cap, -participation_up)
-    b.option("Long put (downside)", "put", put_strike, participation_down)
-    b.option("Short put (downside limit)", "put", floor, -participation_down)
+    b.option("Long call", "call", call_strike, participation_up)
+    b.option("Short call", "call", cap, -participation_up)
+    b.option("Long put", "put", put_strike, participation_down)
+    b.option("Short put", "put", floor, -participation_down)
 
     def formula(p: FloatArray) -> FloatArray:
         up = participation_up / 100.0 * np.clip(p - call_strike, 0.0, cap - call_strike)
@@ -407,7 +407,7 @@ def digital_coupon_note(
     _non_negative(coupon=coupon)
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
-    b.digital("Long digital call (coupon)", "call", barrier, coupon)
+    b.digital("Long digital call", "call", barrier, coupon)
 
     def formula(p: FloatArray) -> FloatArray:
         return protection + np.where(p >= barrier, coupon, 0.0)

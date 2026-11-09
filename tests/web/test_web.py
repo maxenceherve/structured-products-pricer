@@ -310,24 +310,22 @@ def test_the_bricks_table_is_the_same_for_every_product():
     one = {"Brick": "Long call", "Terms": "K 100%", "Price (%)": 5.0, **greeks}
     alone = ui.bricks_table([one])
     assert "total-row" not in text_of(alone)
-    rows = [one, one | {"Brick": "Total", "Error (%)": 0.1, "Rho (%)": None}]
+    rows = [one, one | {"Brick": "Total", "Rho (%)": None}]
     text = text_of(ui.bricks_table(rows))
     assert "total-row" in text
-    assert " \\u00b1 0.100" in text  # the Monte Carlo error next to the price
+    assert "\\u00b1" not in text  # a price without its Monte Carlo error
 
 
 def test_the_headline_is_the_same_for_every_product():
     greeks = dict.fromkeys(ui.GREEK_CELLS, 1.0)
-    text = str(ui.headline("Name", "1 %", "sub", greeks, facts=["A fact"], sheet="link"))
-    for piece in ("Name", "Delta", "Gamma", "Vega", "Theta", "Rho", "A fact", "link"):
+    text = str(ui.headline("Name", "1 %", "sub", greeks, sheet="link"))
+    assert "\\u00b1" not in text
+    for piece in ("Name", "Delta", "Gamma", "Vega", "Theta", "Rho", "link"):
         assert piece in text
     computing = str(ui.headline("Name", "1 %", "sub", None))
     assert "..." in computing
-    missing = str(
-        ui.headline("N", "1 %", "s", greeks | {"Theta (%)": None}, dict.fromkeys(greeks, 0.5))
-    )
+    missing = str(ui.headline("N", "1 %", "s", greeks | {"Theta (%)": None}))
     assert "n/a" in missing
-    assert "\u00b1 0.5" in missing
 
 
 def test_nothing_is_priced_before_the_button():

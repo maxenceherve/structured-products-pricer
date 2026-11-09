@@ -2,7 +2,7 @@
 
 The note is priced by Monte Carlo under the local volatility of each underlying's smile, on the
 Price button. Tabs: Payoff, Coupon (the observation schedule), Decomposition, Greeks and
-Hedging, as on every product page, each number with its Monte Carlo error.
+Hedging, as on every product page; the price with its Monte Carlo standard error.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from dash import Input, Output, State, ctx, dcc, html
 
 from spricer.mc.coupon_notes import price_coupon_note
 from spricer.mc.greeks import DELTA_BUMP, GAMMA_BUMP, coupon_note_greeks, coupon_note_profile
-from spricer.mc.paths import Z_95
 from spricer.products.coupon_notes import FREQUENCIES, CouponNoteSpec
 from web import explain as ex
 from web import figures, risk_panel, sheet_route, ui
@@ -206,7 +205,7 @@ def _terms_card(spec: CouponNoteSpec, terms: dict[str, Any]) -> dbc.Card:
         ),
         ui.note(
             "Levels in % of each underlying's initial level, coupons in % of the notional. "
-            "Monte Carlo under the local volatility of each smile; every number comes with its "
+            "Monte Carlo under the local volatility of each smile; the price comes with its "
             "standard error."
         ),
     ]
@@ -422,25 +421,17 @@ def kpis_view(
         return ui.note(PRICING)
     assert result is not None
     terms = build_coupon(coupon_spec_of(store or {}), (store or {})["terms"])
-    price, se = result["total"]
+    price = result["total"][0]
     fresh = _fresh(greeks, current)
-    now, errors = greeks_now(greeks) if fresh else (None, None)  # type: ignore[arg-type]
+    now = greeks_now(greeks) if fresh else None  # type: ignore[arg-type]
     state = {"store": store, "market": data, "rows": rows, "corr": corr, "result": result}
     if fresh:
         state["greeks"] = greeks
     return ui.headline(
         f"Holder of the {terms.note.name.lower()}",
         f"{price:.2f} %",
-        f"± {Z_95 * se:.2f} % at 95 %",
+        f"{price / 100.0 * terms.notional:,.0f} for the notional",
         now,
-        errors,
-        facts=[
-            f"Issuer margin {terms.issue_price - price:+.2f} %",
-            f"Expected life {result['life'][0]:.2f} y",
-            f"Probability of loss {100 * result['loss'][0]:.1f} %",
-            f"Barrier breached at maturity on {100 * result['breach'][0]:.1f} % of the "
-            f"{result['paths']:,} paths",
-        ],
         sheet=ui.sheet_link(sheet_route.href(state)),
     )
 
@@ -484,24 +475,17 @@ def payoff_view(
     price = result["total"][0] if fresh and result else None
     notes = [
         ui.note(
-            "Without a call the note ends at maturity and pays this, against the worst performance "
-            "of the underlyings. Coupons paid before maturity are not shown; the gain counts those "
-            "that are certain, not those that depend on the underlying."
+            "Without a call the note ends at maturity: the chart shows the capital paid back, "
+            "against the worst performance of the underlyings, and the table adds the final "
+            "coupon. Coupons paid before maturity are not shown; the gain counts those that are "
+            "certain, not those that depend on the underlying."
         )
     ]
-    if note.observations[-1].coupon_level > 0.0:
-        notes.append(
-            ui.note(
-                "The capital is flat above the barrier, as on every coupon note. The final coupon "
-                f"is only paid at or above {note.observations[-1].coupon_level:g} %, hence the "
-                "step of the dashed line; a reverse convertible's coupon is certain: no step."
-            )
-        )
     if note.memory:
         notes.append(
             ui.note(
                 "With memory, the coupons missed before maturity are paid on top of the final "
-                "coupon shown here when the coupon condition holds."
+                "coupon of the table when the coupon condition holds."
             )
         )
     levels, table_rows = coupon_scenarios(note, price)
@@ -574,11 +558,6 @@ def decomposition_view(
     fresh = _fresh(greeks, current)
     children: list[Any] = [
         ui.bricks_table(brick_rows(terms.note, result, greeks if fresh else None)),
-        ui.note(
-            "Every brick is valued on the same paths, so they add up to the price exactly; the "
-            "price with its Monte Carlo standard error. The down-and-in put is what the holder "
-            "has sold to pay for the coupon. In % of notional: " + ui.GREEK_UNITS_TEXT
-        ),
     ]
     if not fresh:
         children.append(ui.note(COMPUTING))
@@ -635,35 +614,32 @@ def greeks_view(
         return ui.note(COMPUTING)
     assert greeks is not None
     terms = build_coupon(coupon_spec_of(store or {}), (store or {})["terms"])
-    now, errors = greeks_now(greeks)
+    now = greeks_now(greeks)
     assets = greeks["assets"]
     children: list[Any] = []
     if len(assets) > 1:
         body = [
             [
                 a["name"],
-                ui.fmt(a["delta"][0], 2),
-                f"{a['delta'][1]:.2f}",
-                ui.fmt(a["gamma"][0], 3),
-                f"{a['gamma'][1]:.3f}",
-                ui.fmt(a["vega"][0], 3),
-                f"{a['vega'][1]:.3f}",
+                ui.fmt(a["delta"], 2),
+                ui.fmt(a["gamma"], 3),
+                ui.fmt(a["vega"], 3),
             ]
             for a in assets
         ]
         children += [
             html.H6("Per underlying"),
-            ui.table(["Underlying", "Delta (%)", "±", "Gamma (%)", "±", "Vega (%)", "±"], body),
+            ui.table(["Underlying", "Delta (%)", "Gamma (%)", "Vega (%)"], body),
         ]
     if not profile or profile["fingerprint"] != greeks["fingerprint"]:
         x = np.array([100.0])
         curves = {k: np.array([float(v or 0.0)]) for k, v in now.items()}
-        cards, notes = ex.greek_cards("note", now, x, curves, {}, AXIS, errors)
+        cards, notes = ex.greek_cards("note", now, x, curves, {}, AXIS, noisy=True)
         return html.Div([*children, ui.greek_cards(cards, notes), ui.note(COMPUTING)])
     x = np.array(profile["levels"])
     curves = {k: np.array(v) for k, v in profile["profile"].items()}
     levels = {lv.name: lv.value_pct for lv in terms.note.levels}
-    cards, notes = ex.greek_cards("note", now, x, curves, levels, AXIS, errors)
+    cards, notes = ex.greek_cards("note", now, x, curves, levels, AXIS, noisy=True)
     return html.Div(
         [
             *children,
@@ -679,7 +655,7 @@ def greeks_view(
             ),
             ui.note(
                 f"{figures.GREEKS_CAPTION} Curves: every underlying moved together, the smile "
-                "moving with them. Cards: each Greek with its Monte Carlo standard error, by bump "
+                "moving with them. Cards: each Greek by bump "
                 f"and revalue on common random numbers: spot ±{100 * DELTA_BUMP:.0f} % for delta "
                 f"and ±{100 * GAMMA_BUMP:.0f} % for gamma (the payoff jumps at its barriers), ±1 "
                 "volatility point, ±1 bp, one day, the implied volatility of each strike fixed."

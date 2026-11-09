@@ -1,4 +1,4 @@
-"""Synthetic default market, shared by the app, the tests and the notebooks.
+"""Synthetic default market, shared by the app and the tests.
 
 Nothing here is market data. The volatility grid is sampled from an SSVI surface (Gatheral and
 Jacquier 2014, power-law parameterisation with ``eta (1 + |rho|) <= 2`` and ``gamma = 1/2``, a
