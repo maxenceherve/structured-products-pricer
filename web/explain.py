@@ -51,6 +51,11 @@ def _value(x: float, digits: int) -> str:
     return f"{x:+.{digits}f} %"
 
 
+def spaced(x: float, digits: int = 0) -> str:
+    """A number with a space between thousands: 1 000 000."""
+    return f"{x:,.{digits}f}".replace(",", " ")
+
+
 def greek_cards(
     noun: str,
     now: Mapping[str, float | None],
@@ -102,7 +107,7 @@ def greek_cards(
         Card(
             "Delta",
             "exposure to the underlying",
-            _value(delta, 1),
+            _value(delta, 2),
             f"If the underlying rises by 1 %, the {noun} {_gains(delta)} "
             f"**{abs(delta) / 100:.3f} %** of notional.",
             (
@@ -175,6 +180,11 @@ def static_reading(hedge: StaticHedge, options: int, short: bool) -> list[str]:
     """What each leg of the hedge does, and who would run it."""
     out = []
     gamma = float(hedge.position.gamma)
+    if abs(gamma) < 1e-12 and abs(float(hedge.position.delta)) < 1e-9:
+        return [
+            "The position has **no delta and no gamma**: its value does not depend on the "
+            "underlying, so there is nothing to hedge."
+        ]
     if abs(gamma) > 1e-12:
         side = "long" if gamma > 0 else "short"
         effect = (
@@ -185,12 +195,12 @@ def static_reading(hedge: StaticHedge, options: int, short: bool) -> list[str]:
         units = leg.quantity * options
         if leg.name == "Underlying":
             out.append(
-                f"**{_verb(units)} {abs(units):,.0f} shares**: they offset the remaining delta, so "
-                "a small move of the spot no longer changes the value."
+                f"**{_verb(units)} {spaced(abs(units))} shares**: they offset the remaining "
+                "delta, so a small move of the spot no longer changes the value."
             )
         else:
             out.append(
-                f"**{_verb(units)} {abs(units):,.0f} {leg.name}**: "
+                f"**{_verb(units)} {spaced(abs(units))} {leg.name}**: "
                 + (
                     "they bring the convexity the position lacks."
                     if float(leg.greeks.gamma) * leg.quantity > 0
@@ -202,14 +212,19 @@ def static_reading(hedge: StaticHedge, options: int, short: bool) -> list[str]:
             "A **market maker** who sold this product runs the hedge: shares every day, listed "
             "options for the gamma, and keeps the margin charged at inception."
         )
-    elif gamma > 0:
+    elif gamma > 1e-12:
         out.append(
             "A **buyer** who wants to keep the convexity hedges only the delta: each rebalancing "
             "locks in part of the large moves (gamma scalping), paid for by the time decay."
         )
-    else:
+    elif gamma < -1e-12:
         out.append(
             "A **buyer** of this position is short gamma at today's spot: hedging only the delta "
             "earns the time decay but loses on large moves, so a desk buys options to cap it."
+        )
+    else:
+        out.append(
+            "The position has **no gamma** at today's spot: the delta hedge holds as the spot "
+            "moves, with nothing to adjust."
         )
     return out

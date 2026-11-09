@@ -1,4 +1,4 @@
-"""Coupon note pages: terms, underlyings, correlation, Monte Carlo results, solver, sheet."""
+"""Coupon note pages: terms, underlyings, correlation, Monte Carlo results, solver."""
 
 import json
 
@@ -8,7 +8,7 @@ import pytest
 
 from spricer.conventions import to_desk
 from web import coupon_page as page
-from web import registry, risk_panel, sheet_route, ui
+from web import registry, risk_panel, ui
 from web.app import kpis
 from web.coupons import (
     CATALOG,
@@ -243,14 +243,19 @@ def test_headline_is_the_same_as_on_every_product(priced):
         "Theta",
         "Rho",
         "for the notional",
-        "product sheet",
     ):
         assert piece in text
     for gone in ("\u00b1", "Issuer margin", "Expected life", "Probability of loss"):
         assert gone not in text  # the price alone, as on every product
     assert "..." in text_of(page.price_headline(result, s, ONE, [], data, N))
-    assert page.PRICING in text_of(page.kpis_view(None, None, s, ONE, [], data, N))
-    assert page.PRICING in text_of(page.kpis_view(result, None, s, ONE, [], data, 5_000))
+    # while a price is being computed the numbers stay, next to a spinner
+    assert page.kpis_view(None, None, s, ONE, [], data, N) is dash.no_update
+    assert page.kpis_view(result, None, s, ONE, [], data, 5_000) is dash.no_update
+    phoenix = registry.find("phoenix-autocall")
+    assert phoenix is not None
+    waiting = text_of(page.coupon_page(phoenix))
+    assert page.PRICING in waiting
+    assert page.COMPUTING in waiting
     error = {"error": "The spot must be positive"}
     assert "spot" in text_of(page.kpis_view(error, None, s, ONE, [], data, N))
 
@@ -276,8 +281,9 @@ def test_payoff_tab(priced):
     assert "With memory" not in text
     no_rows = text_of(page.payoff_view(None, path, [], [], data, N, "payoff"))  # today 100 %
     assert "today 100.0%" in no_rows
-    assert "no coupon note" in text_of(page.payoff_view(None, None, ONE, [], data, N, "payoff"))
-    assert "Set the terms" in text_of(
+    # nothing is said before the first price; unreadable terms are
+    assert page.payoff_view(None, None, ONE, [], data, N, "payoff") is dash.no_update
+    assert "must be a number" in text_of(
         page.payoff_view(None, {"slug": "phoenix-autocall"}, ONE, [], data, N, "payoff")
     )
 
@@ -297,19 +303,15 @@ def test_the_capital_is_flat_above_the_barrier_on_every_coupon_note(name):
 
 
 def test_coupon_tab_shows_only_the_observation_schedule(priced):
-    s, data, result, _ = priced
-    assert page.coupon_view(result, s, ONE, [], data, N, "payoff") is dash.no_update
-    out = page.coupon_view(result, s, ONE, [], data, N, "coupon")
-    text = text_of(out)
+    s = priced[0]
+    assert page.coupon_view(s, "payoff") is dash.no_update
+    text = text_of(page.coupon_view(s, "coupon"))
     assert "Observation schedule" in text
-    assert "Call probability" in text
+    assert "0.25" in text  # the first quarterly date
+    assert "Call probability" not in text
     assert "Graph" not in text
-    assert "no coupon note" in text_of(page.coupon_view(None, None, ONE, [], data, N, "coupon"))
-    assert "Set the terms" in text_of(
-        page.coupon_view(None, {"slug": "phoenix-autocall"}, ONE, [], data, N, "coupon")
-    )
-    # before the price: the dates, no probability
-    assert text_of(page.coupon_view(None, s, ONE, [], data, N, "coupon")).count("0.25") > 0
+    assert page.coupon_view(None, "coupon") is dash.no_update
+    assert "must be a number" in text_of(page.coupon_view({"slug": "phoenix-autocall"}, "coupon"))
 
 
 def test_tabs_are_those_of_every_product(priced):
@@ -369,7 +371,7 @@ def test_greeks_tab():
     # the Greeks first, the chart once the curves are there
     text = text_of(view(greeks, None, s, rows, corr, data, N, "greeks"))
     assert "Per underlying" in text
-    assert page.COMPUTING in text
+    assert page.DRAWING in text
     compute = page.profile_compute
     assert compute(greeks, None, s, rows, corr, data, "payoff") is dash.no_update
     assert compute(None, None, s, rows, corr, data, "greeks") is dash.no_update
@@ -423,53 +425,14 @@ def test_the_issuer_hedges_each_underlying():
     assert "Issuer, short the note on Underlying 2" in text
     assert "shares" in text
     waiting, _ = risk_panel.static_view(s, data, None, risk_panel.TAB, "Delta", *args)
-    assert "being computed" in text_of(waiting)
+    assert "waiting" in text_of(waiting)  # a spinner, not an error
+    assert "Computing the Greeks" in text_of(waiting)
     subject = risk_panel.coupon_subjects(greeks, data)[0]
     desk = to_desk(subject.greeks, spot=subject.market.spot, notional=100.0)
     # the issuer is short: the holder's desk Greeks, with the opposite sign
     assert 100.0 * float(desk.delta) == pytest.approx(-greeks["assets"][0]["delta"])
     assert 100.0 * float(desk.gamma) == pytest.approx(-greeks["assets"][0]["gamma"])
     assert float(desk.vega) == pytest.approx(-greeks["assets"][0]["vega"])
-
-
-def link(result, greeks, s, rows, corr, data):
-    """The token carried by the sheet link of a priced note."""
-    href = find_sheet_link(page.kpis_view(result, greeks, s, rows, corr, data, N))
-    return href.split("?s=", 1)[1]
-
-
-def find_sheet_link(component):
-    for child in component.children:
-        if getattr(child, "id", None) == "sheet-link":
-            return child.href
-    raise AssertionError("no link to the sheet")
-
-
-def test_product_sheet(priced):
-    s, data, result, greeks = priced
-    content = sheet_route.sheet_html(sheet_route.decode(link(result, None, s, ONE, [], data)))
-    assert "phoenix-autocall-product-sheet.html" in content
-    assert "Observation schedule" in content
-    assert "Early redemption" in content
-    assert "Delta Underlying 1" not in content
-    state = sheet_route.decode(link(result, greeks, s, ONE, [], data))
-    content = sheet_route.sheet_html(state)
-    assert "Delta Underlying 1" in content
-    assert "Theta (per day)" in content
-    assert "Rho (per bp)" in content
-    assert "Brick decomposition" in content
-
-
-def test_coupon_sheets_name_their_risks():
-    data = default_data()
-    rows, corr = two_underlyings()
-    s = store("Barrier reverse convertible", monitoring="continuous")
-    result = page.price_compute(s, rows, corr, data, N)
-    content = sheet_route.sheet_html(sheet_route.decode(link(result, None, s, rows, corr, data)))
-    assert "Paid, barrier breached" in content
-    assert "Worst-of" in content
-    assert "Early redemption" not in content
-    assert "Yield enhancement" in content
 
 
 def test_the_price_button_fixes_the_underlyings_priced():

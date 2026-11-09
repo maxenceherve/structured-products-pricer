@@ -93,7 +93,7 @@ class ProductCard:
     name
         Product name, as on its page.
     page
-        App page where it is priced ("Vanilla options", "Capital protection"...).
+        App page where it is priced ("Options & strategies", "Capital protection"...).
     views
         Fit of the payoff to each view, from 0 to 1.
     protection
@@ -155,7 +155,7 @@ V = View
 CARDS: tuple[ProductCard, ...] = (
     ProductCard(
         "Call",
-        "Vanilla options",
+        "Options & strategies",
         {V.BULLISH: 1.0, V.MILD_BULL: 0.5},
         Protection.NONE,
         Objective.GROWTH,
@@ -166,7 +166,7 @@ CARDS: tuple[ProductCard, ...] = (
     ),
     ProductCard(
         "Bull call spread",
-        "Vanilla options",
+        "Options & strategies",
         {V.MILD_BULL: 1.0, V.BULLISH: 0.6},
         Protection.NONE,
         Objective.GROWTH,
@@ -177,7 +177,7 @@ CARDS: tuple[ProductCard, ...] = (
     ),
     ProductCard(
         "Put",
-        "Vanilla options",
+        "Options & strategies",
         {V.BEARISH: 1.0, V.MILD_BEAR: 0.5},
         Protection.NONE,
         Objective.GROWTH,
@@ -188,7 +188,7 @@ CARDS: tuple[ProductCard, ...] = (
     ),
     ProductCard(
         "Bear put spread",
-        "Vanilla options",
+        "Options & strategies",
         {V.MILD_BEAR: 1.0, V.BEARISH: 0.6},
         Protection.NONE,
         Objective.GROWTH,
@@ -199,7 +199,7 @@ CARDS: tuple[ProductCard, ...] = (
     ),
     ProductCard(
         "Straddle",
-        "Vanilla options",
+        "Options & strategies",
         {V.BIG_MOVE: 1.0},
         Protection.NONE,
         Objective.GROWTH,
@@ -210,7 +210,7 @@ CARDS: tuple[ProductCard, ...] = (
     ),
     ProductCard(
         "Iron condor",
-        "Vanilla options",
+        "Options & strategies",
         {V.RANGE: 1.0},
         Protection.NONE,
         Objective.INCOME,
@@ -222,7 +222,7 @@ CARDS: tuple[ProductCard, ...] = (
     ),
     ProductCard(
         "Covered call",
-        "Vanilla options",
+        "Options & strategies",
         {V.RANGE: 0.8, V.MILD_BULL: 0.7},
         Protection.NONE,
         Objective.INCOME,
@@ -520,9 +520,9 @@ def _score(card: ProductCard, profile: Profile) -> Recommendation:
     fit = card.views.get(profile.view, 0.0)
     score = 4.0 * fit
     if fit >= 0.75:
-        reasons.append(f"Fits a {profile.view.value.lower()} view: it {card.how}.")
+        reasons.append(f"Fits a {profile.view.value.lower()} view: {card.how}.")
     elif fit > 0.0:
-        reasons.append(f"Partly fits a {profile.view.value.lower()} view: it {card.how}.")
+        reasons.append(f"Partly fits a {profile.view.value.lower()} view: {card.how}.")
 
     loss, accepted = card.worst_loss, profile.max_loss
     if loss <= accepted + 1e-9:
@@ -534,6 +534,8 @@ def _score(card: ProductCard, profile: Profile) -> Recommendation:
             )
         elif loss >= 100.0:
             reasons.append("Capital at risk, as you accept.")
+        elif loss <= 0.0:
+            reasons.append("The capital is paid back in full at maturity.")
         else:
             reasons.append(
                 f"Loses at most {loss:g} % of the capital, within the {accepted:g} % you accept."

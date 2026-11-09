@@ -31,6 +31,10 @@ HEDGES = ("Delta", "Delta + gamma")
 TAB = "hedging"
 
 
+class NotReady(Exception):
+    """What the tab hedges is still being computed."""
+
+
 def resolve(store: dict[str, Any] | None, data: MarketData) -> Position | NotePosition:
     """The priced product of a page's stored terms; ValueError when they cannot be priced."""
     if not store:
@@ -134,7 +138,7 @@ def subjects_of(
     product = registry.find((store or {}).get("slug", ""))
     if product is not None and coupon_spec(product) is not None:
         if not greeks:
-            raise ValueError("The Greeks of the note are being computed.")
+            raise NotReady("Computing the Greeks of the note by Monte Carlo...")
         return coupon_subjects(greeks, data)
     return [subject_of(resolve(store, data))]
 
@@ -180,8 +184,8 @@ def _desk_row(name: Any, g: Greeks, spot: float, notional: float) -> list[Any]:
     return [
         name,
         ui.fmt(100.0 * float(d.delta), 2),
-        ui.fmt(100.0 * float(d.gamma), 3),
-        ui.fmt(float(d.vega), 4),
+        ui.fmt(100.0 * float(d.gamma), 2),
+        ui.fmt(float(d.vega), 3),
     ]
 
 
@@ -205,8 +209,11 @@ def _hedge_block(subject: Subject, option: tuple[Any, Any, Any] | None) -> list[
     rows = [_desk_row(subject.hedged, hedge.position, spot, notional)]
     for leg in hedge.legs:
         quantity = leg.quantity * subject.units
+        if round(abs(quantity)) == 0:
+            continue  # nothing to trade
         verb = "Buy" if quantity > 0 else "Sell"
-        label = f"{verb} {abs(quantity):,.0f} {leg.name if leg.name != 'Underlying' else 'shares'}"
+        what = leg.name if leg.name != "Underlying" else "shares"
+        label = f"{verb} {ui.spaced(abs(quantity))} {what}"
         rows.append(
             _desk_row(
                 html.Span(label, className=ui.side_class(label)),
@@ -241,6 +248,8 @@ def static_view(
     try:
         subjects = subjects_of(store, data, greeks)
         blocks = [_hedge_block(subject, option) for subject in subjects]
+    except NotReady as exc:
+        return ui.waiting(str(exc)), row_shown
     except ValueError as exc:
         return ui.error(str(exc)), row_shown
     return html.Div([piece for block in blocks for piece in block]), row_shown

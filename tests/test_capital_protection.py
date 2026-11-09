@@ -173,7 +173,10 @@ def test_strikes_are_read_at_the_true_moneyness():
         (lambda: cp.find_note("Shark note (up)").build({"barrier": 95.0}, T, INITIAL), "above"),
         (lambda: cp.find_note("Shark note (down)").build({"barrier": 105.0}, T, INITIAL), "below"),
         (lambda: cp.find_note("Bonus note").build({"bonus": 80.0}, T, INITIAL), "bonus"),
-        (lambda: cp.find_note("Twin-win note").build({"floor": 120.0}, T, INITIAL), "floor"),
+        (
+            lambda: cp.find_note("Twin-win note").build({"floor": 120.0}, T, INITIAL),
+            "short put strike",
+        ),
         (lambda: cp.find_note("Twin-win note").build({"cap": 90.0}, T, INITIAL), "cap"),
         (
             lambda: cp.find_note("Participation note").build({"participation": -5.0}, T, INITIAL),
@@ -182,7 +185,7 @@ def test_strikes_are_read_at_the_true_moneyness():
         (lambda: cp.find_note("Participation note").build({}, T, 0.0), "initial"),
         (
             lambda: cp.find_note("Bearish participation note").build({"floor": 110.0}, T, INITIAL),
-            "floor",
+            "short put strike",
         ),
         (lambda: cp.find_note("Bonus note").build({"cap": 100.0}, T, INITIAL), "cap"),
         (lambda: Note("Empty", T, INITIAL, (), lambda p: p), "leg"),
@@ -249,7 +252,7 @@ def test_levels_name_the_term_sheet():
         "Bonus level",
         "Bonus barrier",
         "Long call strike",
-        "Short call strike (cap)",
+        "Cap",
     ]
     assert replace(note.levels[0]).value_pct == 90.0
 

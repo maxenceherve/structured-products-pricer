@@ -57,8 +57,22 @@ a:hover { color: var(--ink); }
 .top-bar-inner { display: flex; align-items: center; gap: 16px; }
 .search-box { max-width: 480px; flex: 1; border-radius: 4px; background: var(--paper); border: 1px solid var(--rule); padding: 7px 12px; font-size: 14px; }
 .search-box:focus { border-color: var(--action); }
-.gear-button { margin-left: auto; border-radius: 4px; height: 36px; padding: 0 12px; font-size: 14px; color: var(--ink); border: 1px solid var(--rule); background: var(--paper); }
+.finder-button { margin-left: auto; height: 36px; padding: 0 14px; display: inline-flex; align-items: center; white-space: nowrap; text-decoration: none; }
+.gear-button { border-radius: 4px; height: 36px; padding: 0 12px; font-size: 14px; color: var(--ink); border: 1px solid var(--rule); background: var(--paper); white-space: nowrap; }
 .gear-button:hover { background: var(--ledger); color: var(--ink); border-color: var(--rule); }
+/* small screens: the search takes its own line, full width, under the logo and the buttons */
+@media (max-width: 767px) {
+  .top-bar-inner { flex-wrap: wrap; gap: 8px 8px; }
+  .top-bar .navbar-brand { margin-right: 0; padding: 0; }
+  .top-bar .navbar-brand img { height: 30px; }
+  /* first line: logo and market data; second line: search and the finder */
+  .gear-button { order: 2; margin-left: auto; height: 40px; }
+  .search-box { order: 3; flex: 1 1 55%; min-width: 0; max-width: none; font-size: 16px; padding: 9px 12px; }
+  .finder-button { order: 4; margin-left: 0; height: 40px; padding: 0 10px; }
+  .form-control, .form-select { font-size: 16px; padding: 8px 10px; }
+  .btn { padding: 9px 14px; }
+  .nav-tabs .nav-link { padding: 10px 12px; }
+}
 
 /* --- Controls ------------------------------------------------------------------------------ */
 .btn { font-weight: 500; border-radius: 4px; font-size: 14px; padding: 7px 14px; }
@@ -160,35 +174,39 @@ a:hover { color: var(--ink); }
 .compact-table td:nth-child(2) { color: var(--ink-soft); }
 /* totals are underlined twice, as in a ledger */
 .result-table .total-row td { font-weight: 600; border-top: 1px solid var(--ink); border-bottom: 3px double var(--ink); background: transparent; }
-.scenario-wrap { max-width: 520px; max-height: 432px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 4px; }
+/* what is paid at maturity: centred under the payoff chart */
+.scenario-block { max-width: 560px; margin: 12px auto 16px; }
+.scenario-wrap { max-height: 432px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 4px; }
 .scenario-table { margin-bottom: 0; }
 .scenario-table thead th { position: sticky; top: 0; z-index: 1; }
 .scenario-table td.scenario-level { text-align: left; color: var(--ink-soft); }
 .scenario-table tr.scenario-today td { background: var(--ledger); font-weight: 600; }
 .scenario-badge-label { color: var(--ink-soft); font-size: 13px; }
 .ranking-wrap { overflow-x: auto; border-top: 2px solid var(--ink); }
-.ranking-table { min-width: 780px; margin-bottom: 0; }
+.ranking-table { margin-bottom: 0; }
 .ranking-table thead th { background: var(--ledger); color: var(--ink-soft); font-size: 13px; font-weight: 500; padding: 9px 12px; white-space: nowrap; border-bottom: 1px solid var(--rule); }
-.ranking-table td { padding: 9px 12px; vertical-align: middle; white-space: nowrap; border-color: var(--rule-soft); }
+.ranking-table td { padding: 9px 12px; vertical-align: middle; border-color: var(--rule-soft); }
 .ranking-rank { color: var(--ink-faint); width: 40px; }
 .ranking-name a { font-family: var(--serif); font-weight: 600; color: var(--ink); text-decoration: none; font-size: 15px; }
 .ranking-name a:hover { color: var(--action); text-decoration: underline; }
-.ranking-fit { min-width: 112px; }
 .ranking-table tr.ranking-out td { color: var(--ink-faint); }
 .ranking-table tr.ranking-out .ranking-name a { color: var(--ink-faint); font-weight: 500; }
 .ag-theme-alpine { --ag-font-family: var(--sans); --ag-font-size: 13px; --ag-header-background-color: var(--ledger); --ag-border-color: var(--rule); --ag-row-hover-color: var(--ledger); --ag-header-foreground-color: var(--ink-soft); --ag-range-selection-border-color: var(--action); --ag-input-focus-border-color: var(--action); --ag-border-radius: 4px; --ag-foreground-color: var(--ink); }
 
 /* --- Home: a field guide to payoffs ------------------------------------------------------------- */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: end; padding: 12px 0 24px; border-bottom: 2px solid var(--ink); margin-bottom: 20px; }
+.hero { padding: 12px 0 24px; border-bottom: 2px solid var(--ink); margin-bottom: 20px; }
 .hero-title { font-family: var(--serif); font-weight: 600; color: var(--ink); font-size: 36px; line-height: 1.1; margin-bottom: 10px; }
-.hero-text { color: var(--ink-soft); font-size: 16px; max-width: 62ch; margin-bottom: 0; }
-.hero-shapes { display: flex; gap: 10px; }
-.hero-shape { display: block; width: 92px; text-decoration: none; color: var(--ink-soft); font-size: 12px; line-height: 1.3; }
-.hero-shape img { width: 92px; height: 54px; border: 1px solid var(--rule); border-radius: 3px; display: block; margin-bottom: 4px; background: var(--paper); }
-.hero-shape:hover { color: var(--action); }
-.hero-shape:hover img { border-color: var(--action); }
-@media (max-width: 991px) { .hero { grid-template-columns: 1fr; } .hero-shapes { flex-wrap: wrap; } }
-.finder-banner { background: var(--ledger); border: 0; border-left: 3px solid var(--action); border-radius: 0; color: var(--ink); padding: 12px 16px; }
+.hero-text { color: var(--ink-soft); font-size: 16px; max-width: 62ch; margin-bottom: 20px; }
+.hero-label { font-size: 13px; font-weight: 500; color: var(--ink-soft); margin-bottom: 8px; }
+/* the families as buttons: a payoff, a name, how many products, an arrow down */
+.hero-shapes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.hero-shape { display: block; padding: 10px 12px 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); text-decoration: none; color: var(--ink); transition: border-color 0.15s, background 0.15s, transform 0.15s; }
+.hero-shape img { width: 100%; aspect-ratio: 240 / 140; display: block; margin-bottom: 8px; background: var(--paper); border-bottom: 1px solid var(--rule-soft); }
+.hero-shape-name { display: block; font-family: var(--serif); font-weight: 600; font-size: 15px; line-height: 1.25; }
+.hero-shape-count { display: block; font-size: 12px; color: var(--action); margin-top: 2px; }
+.hero-shape:hover { border-color: var(--ink); background: var(--ledger); color: var(--ink); transform: translateY(-2px); }
+@media (max-width: 991px) { .hero-shapes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 479px) { .hero-shapes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .family-section { margin-top: 36px; }
 .family-title { font-family: var(--serif); font-weight: 600; color: var(--ink); font-size: 28px; margin-bottom: 2px; }
 .family-blurb { color: var(--ink-soft); margin-bottom: 14px; font-size: 15px; }
@@ -221,8 +239,18 @@ a:hover { color: var(--ink); }
 .offcanvas-title { font-family: var(--serif); font-weight: 600; font-size: 21px; }
 .d-contents { display: contents; }
 
-/* The solver, at the bottom of the terms form */
-.solve-block { padding: 10px 12px; background: var(--ledger); border: 1px solid var(--rule); border-radius: 4px; }
+/* The solver, folded at the bottom of the terms form */
+.solve-block .accordion-item { background: var(--ledger); border: 1px solid var(--rule); border-radius: 4px; }
+.solve-block .accordion-button { background: var(--ledger); color: var(--ink); font-weight: 600; font-size: 14px; padding: 10px 12px; box-shadow: none; border-radius: 4px; }
+.solve-block .accordion-body { padding: 4px 12px 12px; }
+/* something is being computed */
+.waiting { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin: 10px 0; background: var(--ledger); border-left: 3px solid var(--action); color: var(--ink); font-weight: 500; }
+.waiting .spinner-border { color: var(--action) !important; flex: none; }
+.grid-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+#product-kpis { scroll-margin-top: 76px; }
 .headline-row .kpi-value { font-size: 18px; }
 .headline-row .col:first-child .kpi { border-left: 0; padding-left: 0; }
 .price-status .field-help { margin: 6px 0 0; color: var(--ink); font-weight: 500; }
+/* an editable grid of the terms is as tall as its rows, without the grid's default empty band */
+.terms-card .ag-layout-auto-height .ag-center-cols-viewport, .terms-card .ag-layout-auto-height .ag-center-cols-container, .terms-card .ag-layout-auto-height .ag-center-cols-clipper { min-height: 0 !important; }
+.terms-card .ag-theme-alpine { --ag-cell-horizontal-padding: 6px; }

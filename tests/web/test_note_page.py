@@ -1,7 +1,6 @@
-"""Note pages (capital protection, certificates, shark warrants): terms, tabs, risk, sheet."""
+"""Note pages (capital protection, certificates, shark warrants): terms, tabs, risk."""
 
 import json
-from datetime import date
 
 import dash
 import numpy as np
@@ -10,7 +9,7 @@ import pytest
 from spricer.market import FlatVol, Market
 from spricer.monitoring import Monitoring
 from web import note_page as page
-from web import registry, risk_panel, sheet, sheet_route, ui
+from web import registry, risk_panel, ui
 from web.app import kpis
 from web.market import default_data, market_from_data
 from web.notes import CATALOG, build_note, default_terms, note_spec, shown_params, spot_profile
@@ -166,6 +165,17 @@ def test_decomposition_tab():
     assert "Set the terms" in text_of(page.decomposition_view(None, data, "decomposition"))
 
 
+def test_the_decomposition_shows_the_payoff_above_its_bricks():
+    out = page.decomposition_view(store("Bonus certificate"), default_data(), "decomposition")
+    graph, table = out.children
+    assert graph.figure.data[-1].name == "Paid at maturity"
+    assert graph.style == {"height": "450px"}  # the same chart as the Payoff tab
+    text = text_of(table)
+    assert "Zero-strike call" in text  # the underlying: a brick without a strike
+    assert "Long put down-and-out" in text
+    assert "(" not in text.split("Zero-strike call")[1].split("Total")[0].replace("(%)", "")
+
+
 def test_brick_terms_are_named():
     shark = text_of(
         page.decomposition_view(store("Shark warrant (call)"), default_data(), "decomposition")
@@ -195,60 +205,6 @@ def test_greeks_tab():
 def test_greeks_chart_shows_every_greek():
     children = page.greeks_view(store("Bonus note"), default_data(), "greeks").children
     assert len(children[1].figure.data) == 12  # price and five Greeks, each a curve and a dot
-
-
-def sheet_of(s):
-    """The product sheet a note page links to."""
-    return sheet_route.sheet_html({"store": s, "market": default_data()})
-
-
-def test_product_sheet():
-    content = sheet_of(store("Participation note"))
-    assert "participation-note-product-sheet.html" in content
-    assert "Brick decomposition" in content
-    assert "Download the sheet" in content
-
-
-def test_sheet_renders_every_part():
-    chart = sheet.Chart(
-        [0.0, 1.0, 2.0],
-        [
-            ("A <line>", [0.0, float("nan"), 2.0], sheet.PRIMARY),
-            ("Guide", [float("nan"), 1.0, float("nan")], sheet.GUIDE),
-        ],
-        [(1.0, "K"), (9.0, "out of range")],
-        "x",
-        "y",
-    )
-    page_html = sheet.render(
-        sheet.Sheet(
-            "Family",
-            "A <note>",
-            "sub",
-            [("Price", "99 %", "of notional")],
-            chart,
-            ("Level", [1.0, 2.0], [("Paid", [1.0, float("nan")]), ("P&L", [0.5, -0.5])]),
-            [1.5],
-            [("Term", 1234.5)],
-            [("Delta", 0.001234)],
-            [("Table", (["a", "b"], [[True, None]]))],
-            ["Risk"],
-        ),
-        valuation_date=date(2026, 1, 2),
-    )
-    assert "A &lt;note&gt;" in page_html
-    assert "1,234" in page_html
-    assert "0.0012" in page_html
-    assert "Breakeven at 1.5 %" in page_html
-    assert "n/a" in page_html
-    assert 'class="num neg"' in page_html
-    assert "2026-01-02" in page_html
-    assert "out of range" not in page_html
-    bare = sheet.render(sheet.Sheet("F", "T", "d", [], chart, ("L", [1.0], [("Paid", [1.0])])))
-    assert "Key features" not in bare
-    assert "Breakeven" not in bare
-    assert "toolbar" not in bare.split("<body>", 1)[1]
-    assert sheet.file_name("Shark note (up)") == "shark-note-up-product-sheet.html"
 
 
 # --- Hedging tab on a note --------------------------------------------------------------------
@@ -290,23 +246,6 @@ def test_ui_side_classes_and_flat_market():
         CATALOG["Bonus certificate"], default_terms(CATALOG["Bonus certificate"]), flat
     )
     assert pos.value() > 0.0
-
-
-@pytest.mark.parametrize(
-    ("name", "terms", "phrases", "absent"),
-    [
-        ("Participation note", {}, ["Bond part", "capital protection applies"], ["Barrier:"]),
-        ("Bonus certificate", {}, ["capital is at risk", "Barrier:", "Breakeven at 70.0 %"], []),
-        ("Shark warrant (call)", {}, ["Knock-out barrier"], ["Underlying</text>"]),
-        ("Outperformance certificate", {}, ["Breakeven at"], ["Bond part"]),
-    ],
-)
-def test_note_sheets(name, terms, phrases, absent):
-    content = sheet_of(store(name, **terms))
-    for phrase in phrases:
-        assert phrase in content, phrase
-    for phrase in absent:
-        assert phrase not in content, phrase
 
 
 def test_a_shark_warrant_payoff_has_no_underlying_line():

@@ -138,7 +138,7 @@ def payoff_chart(
     )
     return _style(
         fig,
-        470,
+        450,
         xaxis_title=x_title,
         yaxis_title=PAID,
         xaxis_range=[0.0, top],

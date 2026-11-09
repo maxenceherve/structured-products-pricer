@@ -19,7 +19,7 @@ from spricer.products.capital_protection import NoteSpec
 from spricer.products.notes import LevelKind
 from spricer.products.participation import SHARK_WARRANTS
 from web import explain as ex
-from web import figures, risk_panel, sheet_route, ui
+from web import figures, risk_panel, ui
 from web.market import MarketData
 from web.notes import (
     TOGGLED,
@@ -66,9 +66,7 @@ def _terms_card(spec: NoteSpec, terms: dict[str, Any]) -> dbc.Card:
                         "Maturity (years)", ui.number(ui.term("maturity"), terms["maturity"], 0.5)
                     )
                 ),
-                dbc.Col(
-                    ui.field("Notional", ui.number(ui.term("notional"), terms["notional"], 1e5))
-                ),
+                dbc.Col(ui.field("Notional", ui.amount(ui.term("notional"), terms["notional"]))),
             ],
             className="g-2",
         ),
@@ -161,9 +159,8 @@ def kpis(store: dict[str, Any] | None, data: MarketData) -> Any:
     return ui.headline(
         f"Holder of the {position.note.name.lower()}",
         f"{price:.2f} %",
-        f"{price / 100.0 * position.notional:,.0f} for the notional",
+        f"{ui.spaced(price / 100.0 * position.notional)} for the notional",
         desk_greeks(position.greeks(), position.market.spot),
-        sheet=ui.sheet_link(sheet_route.href({"store": store, "market": data})),
         below=warnings,
     )
 
@@ -178,13 +175,12 @@ def payoff_view(
         position = _note(store, data)
     except ValueError as exc:
         return go.Figure(), ui.error(str(exc))
-    fig = figures.note_payoff_figure(
-        position.note, position.performance_pct, underlying=position.spec not in SHARK_WARRANTS
-    )
     levels, rows = note_scenarios(position)
     notes: list[Any] = [
-        html.H6("Paid at maturity", className="mt-2"),
-        ui.scenario_table("Underlying at maturity", levels, rows, note_breakevens(position)),
+        ui.scenario_block(
+            "Paid at maturity",
+            ui.scenario_table("Underlying at maturity", levels, rows, note_breakevens(position)),
+        ),
         ui.note(
             "In % of the notional, against the underlying's final level in % of its initial "
             "level; the gain is on the price of the note today."
@@ -198,11 +194,17 @@ def payoff_view(
                 "breached barrier whatever the final level."
             )
         )
-    return fig, html.Div(notes)
+    return _payoff_figure(position), html.Div(notes)
+
+
+def _payoff_figure(position: NotePosition) -> go.Figure:
+    return figures.note_payoff_figure(
+        position.note, position.performance_pct, underlying=position.spec not in SHARK_WARRANTS
+    )
 
 
 def decomposition_view(store: dict[str, Any] | None, data: MarketData, active: str | None) -> Any:
-    """The bricks of the note: price and Greeks."""
+    """The payoff again, then its bricks: price and Greeks."""
     if active != "decomposition":
         return dash.no_update
     try:
@@ -211,6 +213,7 @@ def decomposition_view(store: dict[str, Any] | None, data: MarketData, active: s
         return ui.error(str(exc))
     return html.Div(
         [
+            ui.payoff_graph(figure=_payoff_figure(position)),
             ui.bricks_table(decomposition(position)),
         ]
     )

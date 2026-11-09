@@ -1,7 +1,7 @@
 """Product finder: say what you expect and what you accept, get the products that fit.
 
-Every product of the site is scored with transparent rules (:mod:`spricer.finder`), each point
-explained. An educational tool, not investment advice.
+The main products of the site are scored with transparent rules (:mod:`spricer.finder`), each
+point explained. An educational tool, not investment advice.
 """
 
 from __future__ import annotations
@@ -88,9 +88,9 @@ def finder_page() -> html.Div:
             ),
             html.H1("Find a product", className="product-title mb-1"),
             html.P(
-                "Say what you expect and what you can accept: every product of the site is "
-                "ranked against your answers, each point explained. An educational tool, not "
-                "investment advice.",
+                "Say what you expect and what you can accept: the main products of the site "
+                "are ranked against your answers, each point explained. An educational tool, "
+                "not investment advice.",
                 className="product-description",
             ),
             dbc.Row(
@@ -194,13 +194,10 @@ def _recommendation(recommendation: Recommendation, rank: int, href: str) -> dbc
 
 
 def _ranking(ranked: list[Recommendation], profile: Profile) -> html.Div:
-    """Every product with its points, as a table that scrolls sideways on small screens."""
-    head = html.Tr(
-        [html.Th(h) for h in ("#", "Product", "Family", "Fit", "Points", "Protection", "Pays")]
-    )
+    """Every ranked product with its points: a narrow table that fits beside the questions."""
+    head = html.Tr([html.Th(h) for h in ("#", "Product", "Family", "Points", "Protection")])
     body = []
     for rank, r in enumerate(ranked, start=1):
-        fit = max(0.0, min(1.0, r.score / MAX_SCORE))
         body.append(
             html.Tr(
                 [
@@ -210,13 +207,8 @@ def _ranking(ranked: list[Recommendation], profile: Profile) -> html.Div:
                         className="ranking-name",
                     ),
                     html.Td(r.card.page),
-                    html.Td(
-                        dbc.Progress(value=round(100 * fit), style={"height": "8px"}),
-                        className="ranking-fit",
-                    ),
                     html.Td(ui.fmt(r.score, 1)),
                     html.Td(r.card.protection_text),
-                    html.Td(r.card.objective.value),
                 ],
                 className="ranking-out" if r.score < 0 else "",
             )
@@ -257,7 +249,7 @@ def results(
                 _recommendation(r, i, product_link(r.card.name, profile))
                 for i, r in enumerate(ranked[:TOP], start=1)
             ],
-            html.H5(f"Every product, ranked ({len(ranked)})", className="mt-4 mb-2"),
+            html.H5(f"The {len(ranked)} products, ranked", className="mt-4 mb-2"),
             _ranking(ranked, profile),
             ui.note(
                 "Points: up to 4 for the view, 1.5 for the objective, ±1 for volatility, "

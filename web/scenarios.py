@@ -2,7 +2,7 @@
 
 Each function returns the levels (in % of today's spot for an option, of the initial level for
 a note) and named rows of amounts in % of the notional, ready for a table under the payoff
-chart or in the product sheet.
+chart.
 """
 
 from __future__ import annotations

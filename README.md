@@ -38,8 +38,8 @@ docker build -t spricer-web . && docker run -p 8050:8050 spricer-web
 
 ## The products
 
-56 products, each with the shape of its payoff on the home page, a search box and a product
-finder to reach them.
+56 products, each with the shape of its payoff on the home page. A search box and a product
+finder, both in the top bar, lead to them.
 
 | Family | Products | Priced by |
 |---|---|---|
@@ -53,28 +53,29 @@ finder to reach them.
 ## The same page for every product
 
 1. **Terms**, then the **Price** button: the numbers and the tabs show after it, and say so when
-   the terms or the market have changed since.
-2. **Solver**, under the terms: the value of one term that gives a target price, written back in
-   the form.
-3. **Headline**: the price and the five Greeks (delta, gamma, vega, theta, rho), and a link to
-   the **product sheet**, opened in a new tab to print or download.
+   the terms or the market have changed since. A spinner shows while a Monte Carlo price, then
+   its Greeks, are computed.
+2. **Solver**, folded under the terms: the value of one term that gives a target price, written
+   back in the form.
+3. **Headline**: the price and the five Greeks (delta, gamma, vega, theta, rho).
 4. **Tabs**:
    - **Payoff**: the chart and what is paid at maturity, with the breakevens.
-   - **Decomposition**: each brick with its terms, price and Greeks, adding up to the product.
+   - **Decomposition**: the payoff again, then each brick with its terms, price and Greeks,
+     adding up to the product.
    - **Greeks**: what each one means today, and each one against the level of the underlying.
    - **Hedging**: shares that neutralise the delta, or a listed option for the gamma and then
      shares for the delta, for the notional of the terms.
-   - **Coupon**, on coupon notes only: the observation schedule with the probability of a call at
-     each date.
+   - **Coupon**, on coupon notes only: the observation schedule, with the coupon and the
+     barriers of each date.
 
 Around the pages:
 
-- **Market data**, behind the gear at the top right: spot, rates, dividends, the issuer's funding
+- **Market data**, the button at the top right: spot, rates, dividends, the issuer's funding
   spread and the implied volatility grid, with its skew, its surface in three dimensions and
   no-arbitrage checks, shared by every page.
-- **Product finder**: a market view, a volatility view, a horizon, the largest loss of capital
-  accepted at maturity (and whether a barrier is acceptable) and the kind of return; every product
-  is then ranked with transparent rules, each point explained.
+- **Find a product for my view**, next to it: a market view, a volatility view, a horizon, the
+  largest loss of capital accepted at maturity (and whether a barrier is acceptable) and the kind
+  of return; the main products are then ranked with transparent rules, each point explained.
 
 ## Results, and where they come from
 
@@ -92,7 +93,7 @@ within 4 standard errors of its reference.
 | One volatility cannot price coupons and protection together (5-year digital coupons and a European down-and-in put) | more than 4 points off at the barrier's volatility; the local volatility within 4 standard errors | `tests/test_mc_products.py` |
 | Monte Carlo Greeks of a barrier reverse convertible against the same bumps on its closed form | delta, gamma, vega, theta and rho within 4 standard errors | `tests/test_mc_greeks.py` |
 | Common random numbers in the Monte Carlo Greeks of a Phoenix | vega error halved, rho error divided by more than 10 | `tests/test_mc_greeks.py` |
-| Quality | 1249 tests, 100 % branch coverage, mypy strict, CI on Linux and Windows | `tests/`, CI |
+| Quality | 1238 tests, 100 % branch coverage, mypy strict, CI on Linux and Windows | `tests/`, CI |
 
 ## Design choices
 
@@ -136,7 +137,7 @@ src/spricer/
   hedging.py      static hedge: delta, or gamma then delta
   solve.py        solve for a term at a target price
   finder.py       product finder
-web/              Dash app: gallery, product pages, finder, product sheets
+web/              Dash app: gallery, product pages, finder
 scripts/          record the GIF above
 tests/            the test suite
 ```

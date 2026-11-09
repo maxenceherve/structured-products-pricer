@@ -175,7 +175,7 @@ def participation_note(
     levels = (
         Level("Capital protection", protection, LevelKind.PAYOFF),
         Level("Long call strike", strike, LevelKind.PERFORMANCE),
-        *(() if cap is None else (Level("Short call strike (cap)", cap, LevelKind.PERFORMANCE),)),
+        *(() if cap is None else (Level("Cap", cap, LevelKind.PERFORMANCE),)),
     )
     return b.note("Participation note", formula, levels)
 
@@ -193,7 +193,7 @@ def bearish_participation_note(
     _positive(protection=protection, strike=strike, floor=floor)
     _non_negative(participation=participation)
     if floor is not None and floor >= strike:
-        raise ValueError("the floor must be below the participation strike")
+        raise ValueError("the short put strike must be below the long put strike")
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
     b.option("Long put", "put", strike, participation)
@@ -207,11 +207,7 @@ def bearish_participation_note(
     levels = (
         Level("Capital protection", protection, LevelKind.PAYOFF),
         Level("Long put strike", strike, LevelKind.PERFORMANCE),
-        *(
-            ()
-            if floor is None
-            else (Level("Short put strike (gain limit)", floor, LevelKind.PERFORMANCE),)
-        ),
+        *(() if floor is None else (Level("Short put strike", floor, LevelKind.PERFORMANCE),)),
     )
     return b.note("Bearish participation note", formula, levels)
 
@@ -341,7 +337,7 @@ def bonus_note(
         Level("Bonus level", bonus, LevelKind.PAYOFF),
         Level("Bonus barrier", barrier, LevelKind.PERFORMANCE),
         Level("Long call strike", strike, LevelKind.PERFORMANCE),
-        *(() if cap is None else (Level("Short call strike (cap)", cap, LevelKind.PERFORMANCE),)),
+        *(() if cap is None else (Level("Cap", cap, LevelKind.PERFORMANCE),)),
     )
     return b.note("Bonus note", formula, levels, monitoring)
 
@@ -369,7 +365,7 @@ def twin_win_note(
     if not call_strike < cap:
         raise ValueError("the cap must be above the call strike")
     if not floor < put_strike:
-        raise ValueError("the downside limit (floor) must be below the put strike")
+        raise ValueError("the short put strike must be below the put strike")
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
     b.option("Long call", "call", call_strike, participation_up)
@@ -386,8 +382,8 @@ def twin_win_note(
         Level("Capital protection", protection, LevelKind.PAYOFF),
         Level("Long call strike", call_strike, LevelKind.PERFORMANCE),
         Level("Long put strike", put_strike, LevelKind.PERFORMANCE),
-        Level("Short call strike (cap)", cap, LevelKind.PERFORMANCE),
-        Level("Short put strike (downside limit)", floor, LevelKind.PERFORMANCE),
+        Level("Cap", cap, LevelKind.PERFORMANCE),
+        Level("Short put strike", floor, LevelKind.PERFORMANCE),
     )
     return b.note("Twin-win note", formula, levels)
 
@@ -474,7 +470,7 @@ NOTE_CATALOG: tuple[NoteSpec, ...] = (
             NoteParam("strike", "Long call strike", 100.0),
             PARTICIPATION,
             NoteParam("capped", "Capped", 1.0, kind="toggle"),
-            NoteParam("cap", "Cap (short call strike)", 130.0),
+            NoteParam("cap", "Cap", 130.0),
         ),
         lambda v, t, s0, mon, obs: participation_note(
             protection=v["protection"],
@@ -492,8 +488,8 @@ NOTE_CATALOG: tuple[NoteSpec, ...] = (
             PROTECTION,
             NoteParam("strike", "Long put strike", 100.0),
             PARTICIPATION,
-            NoteParam("limited", "Gain limited", 1.0, kind="toggle"),
-            NoteParam("floor", "Gain limit (short put strike)", 70.0),
+            NoteParam("limited", "Short put", 1.0, kind="toggle"),
+            NoteParam("floor", "Short put strike", 70.0),
         ),
         lambda v, t, s0, mon, obs: bearish_participation_note(
             protection=v["protection"],
@@ -565,7 +561,7 @@ NOTE_CATALOG: tuple[NoteSpec, ...] = (
             NoteParam("strike", "Long call strike", 108.0),
             PARTICIPATION,
             NoteParam("capped", "Capped", 1.0, kind="toggle"),
-            NoteParam("cap", "Cap (short call strike)", 122.0),
+            NoteParam("cap", "Cap", 122.0),
         ),
         lambda v, t, s0, mon, obs: bonus_note(
             protection=v["protection"],
@@ -588,10 +584,10 @@ NOTE_CATALOG: tuple[NoteSpec, ...] = (
             PROTECTION,
             NoteParam("call_strike", "Call strike", 100.0, "The upside starts above it."),
             NoteParam("participation_up", "Upside participation", 100.0),
-            NoteParam("cap", "Upside cap (short call strike)", 130.0),
+            NoteParam("cap", "Cap", 130.0),
             NoteParam("put_strike", "Put strike", 100.0, "The downside gain starts below it."),
             NoteParam("participation_down", "Downside participation", 100.0),
-            NoteParam("floor", "Downside limit (short put strike)", 70.0),
+            NoteParam("floor", "Short put strike", 70.0),
         ),
         lambda v, t, s0, mon, obs: twin_win_note(
             protection=v["protection"],

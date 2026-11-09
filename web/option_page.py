@@ -17,7 +17,7 @@ from dash import Input, Output, dcc, html
 
 from spricer.greeks_lab import greeks_at
 from web import explain as ex
-from web import figures, risk_panel, sheet_route, ui
+from web import figures, risk_panel, ui
 from web.market import MarketData
 from web.options import (
     OptionSetup,
@@ -53,9 +53,7 @@ def _terms_card(setup: OptionSetup, terms: dict[str, Any]) -> dbc.Card:
                         "Maturity (years)", ui.number(ui.term("maturity"), terms["maturity"], 0.25)
                     )
                 ),
-                dbc.Col(
-                    ui.field("Notional", ui.number(ui.term("notional"), terms["notional"], 1e5))
-                ),
+                dbc.Col(ui.field("Notional", ui.amount(ui.term("notional"), terms["notional"]))),
             ],
             className="g-2",
         ),
@@ -150,9 +148,8 @@ def kpis(store: dict[str, Any] | None, data: MarketData) -> Any:
     return ui.headline(
         position.name,
         f"{price:.2f} %",
-        f"{abs(premium):,.0f} {'paid' if premium >= 0 else 'received'}",
+        f"{ui.spaced(abs(premium))} {'paid' if premium >= 0 else 'received'}",
         display_greeks(position.strategy, position.market),
-        sheet=ui.sheet_link(sheet_route.href({"store": store, "market": data})),
         below=warnings,
     )
 
@@ -170,8 +167,9 @@ def payoff_view(
     levels, rows = option_scenarios(position)
     points = option_breakevens(position)
     notes: list[Any] = [
-        html.H6("Paid at maturity", className="mt-2"),
-        ui.scenario_table("Underlying at maturity", levels, rows, points),
+        ui.scenario_block(
+            "Paid at maturity", ui.scenario_table("Underlying at maturity", levels, rows, points)
+        ),
     ]
     if not points:
         notes.append(
@@ -189,7 +187,7 @@ def payoff_view(
 
 
 def decomposition_view(store: dict[str, Any] | None, data: MarketData, active: str | None) -> Any:
-    """The bricks of the position: price and Greeks."""
+    """The payoff again, then its bricks: price and Greeks."""
     if active != "decomposition":
         return dash.no_update
     try:
@@ -198,6 +196,7 @@ def decomposition_view(store: dict[str, Any] | None, data: MarketData, active: s
         return ui.error(str(exc))
     return html.Div(
         [
+            ui.payoff_graph(figure=figures.option_payoff_figure(position)),
             ui.bricks_table(decomposition(position)),
         ]
     )

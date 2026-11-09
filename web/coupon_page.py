@@ -2,7 +2,7 @@
 
 The note is priced by Monte Carlo under the local volatility of each underlying's smile, on the
 Price button. Tabs: Payoff, Coupon (the observation schedule), Decomposition, Greeks and
-Hedging, as on every product page; the price with its Monte Carlo standard error.
+Hedging, as on every product page. A spinner shows while the price, then the Greeks, compute.
 """
 
 from __future__ import annotations
@@ -20,9 +20,10 @@ from spricer.mc.coupon_notes import price_coupon_note
 from spricer.mc.greeks import DELTA_BUMP, GAMMA_BUMP, coupon_note_greeks, coupon_note_profile
 from spricer.products.coupon_notes import FREQUENCIES, CouponNoteSpec
 from web import explain as ex
-from web import figures, risk_panel, sheet_route, ui
+from web import figures, risk_panel, ui
 from web.coupons import (
     UNDERLYING_FIELDS,
+    CouponTerms,
     Rows,
     add_underlying,
     basket_of,
@@ -46,9 +47,10 @@ from web.scenarios import coupon_breakevens, coupon_scenarios
 
 PATHS = (20_000, 50_000, 100_000)
 PROFILE_PATHS = 20_000
-HEADERS = ("Name", "Spot", "Initial", "Div. %", "ATM vol %")
+HEADERS = ("Name", "Spot", "Initial", "Div. %", "Vol %")
 PRICING = "Pricing by Monte Carlo..."
 COMPUTING = "Computing the Greeks by Monte Carlo (about ten revaluations)..."
+DRAWING = "Drawing the Greeks against the level of the underlyings..."
 PROFILE_LEVELS = np.linspace(40.0, 160.0, 25)
 AXIS = "today's level of the underlyings"
 SCHEDULE_HEADER = [
@@ -56,22 +58,26 @@ SCHEDULE_HEADER = [
     "Coupon (%)",
     "Coupon barrier (%)",
     "Autocall barrier (%)",
-    "Call probability (%)",
 ]
 
 
 # --- Layout ------------------------------------------------------------------------------------
 
 
-def _grid(id_: str, rows: Rows, columns: list[dict[str, Any]], height: str) -> dag.AgGrid:
+def _grid(id_: str, rows: Rows, columns: list[dict[str, Any]]) -> dag.AgGrid:
+    """An editable grid as tall as its rows."""
     return dag.AgGrid(
         id=id_,
         rowData=rows,
         columnDefs=columns,
-        defaultColDef={"editable": True, "resizable": True, "sortable": False, "minWidth": 56},
-        dashGridOptions={"singleClickEdit": True, "stopEditingWhenCellsLoseFocus": True},
+        defaultColDef={"editable": True, "resizable": True, "sortable": False, "minWidth": 44},
+        dashGridOptions={
+            "singleClickEdit": True,
+            "stopEditingWhenCellsLoseFocus": True,
+            "domLayout": "autoHeight",
+        },
         columnSize="responsiveSizeToFit",
-        style={"height": height},
+        style={"height": None},
         className="ag-theme-alpine",
     )
 
@@ -135,7 +141,6 @@ def _terms_card(spec: CouponNoteSpec, terms: dict[str, Any]) -> dbc.Card:
             | ({"type": "numericColumn"} if f != "Name" else {"minWidth": 96})
             for f, h in zip(UNDERLYING_FIELDS, HEADERS, strict=True)
         ],
-        "150px",
     )
     fields: list[Any] = [
         dbc.Row(
@@ -145,7 +150,7 @@ def _terms_card(spec: CouponNoteSpec, terms: dict[str, Any]) -> dbc.Card:
                         "Maturity (years)", ui.number(term("maturity"), terms["maturity"], 0.25)
                     )
                 ),
-                dbc.Col(ui.field("Notional", ui.number(term("notional"), terms["notional"], 1e5))),
+                dbc.Col(ui.field("Notional", ui.amount(term("notional"), terms["notional"]))),
             ],
             className="g-2",
         ),
@@ -175,9 +180,24 @@ def _terms_card(spec: CouponNoteSpec, terms: dict[str, Any]) -> dbc.Card:
         underlyings,
         html.Div(
             [
-                dbc.Button("Add an underlying", id="cn-add", color="link", size="sm", n_clicks=0),
-                dbc.Button("Remove the last", id="cn-remove", color="link", size="sm", n_clicks=0),
-            ]
+                dbc.Button(
+                    [html.I(className="bi bi-plus-lg me-1"), "Add an underlying"],
+                    id="cn-add",
+                    color="primary",
+                    outline=True,
+                    size="sm",
+                    n_clicks=0,
+                ),
+                dbc.Button(
+                    [html.I(className="bi bi-dash-lg me-1"), "Remove the last"],
+                    id="cn-remove",
+                    color="primary",
+                    outline=True,
+                    size="sm",
+                    n_clicks=0,
+                ),
+            ],
+            className="grid-actions",
         ),
         ui.note(
             "Each underlying uses the smile of the market panel, shifted to its own 1-year ATM "
@@ -186,7 +206,7 @@ def _terms_card(spec: CouponNoteSpec, terms: dict[str, Any]) -> dbc.Card:
         html.Div(
             [
                 html.Div("Correlation of the returns", className="field-label mt-2"),
-                _grid("cn-correlation", [], [], "160px"),
+                _grid("cn-correlation", [], []),
                 html.Div(id="cn-correlation-status"),
                 dbc.Button(
                     "Use the nearest valid matrix",
@@ -205,8 +225,7 @@ def _terms_card(spec: CouponNoteSpec, terms: dict[str, Any]) -> dbc.Card:
         ),
         ui.note(
             "Levels in % of each underlying's initial level, coupons in % of the notional. "
-            "Monte Carlo under the local volatility of each smile; the price comes with its "
-            "standard error."
+            "Priced by Monte Carlo under the local volatility of each smile."
         ),
     ]
     solvable = {p.key: p.label for p in spec.params if p.kind == "pct"}
@@ -236,7 +255,13 @@ def coupon_page(product: Product, prefilled: dict[str, float] | None = None) -> 
             "Greeks": dcc.Loading(html.Div(id="cn-greeks-result")),
             "Hedging": risk_panel.hedging_tab(),
         },
-        kpis=html.Div(ui.note(ui.NOT_PRICED), id="cn-kpis"),
+        kpis=html.Div(
+            [
+                html.Div(ui.note(ui.NOT_PRICED), id="cn-kpis"),
+                html.Div(ui.waiting(PRICING), id="cn-pricing", style=ui.HIDDEN),
+                html.Div(ui.waiting(COMPUTING), id="cn-computing", style=ui.HIDDEN),
+            ]
+        ),
         prefilled=applied,
         stores=[
             dcc.Store(id="cn-result"),
@@ -353,8 +378,12 @@ def underlyings_status(
     priced_corr: Rows | None,
     priced_paths: Any,
 ) -> Any:
-    """Tell when the numbers on screen are no longer those of the underlyings in the form."""
-    if not store or (rows, corr, paths) == (priced_rows, priced_corr, priced_paths):
+    """Tell when the numbers on screen are no longer those of the underlyings in the form.
+
+    Nothing is said before the first price has fixed the underlyings it was made on.
+    """
+    priced = (priced_rows, priced_corr, priced_paths)
+    if not store or priced_paths is None or (rows, corr, paths) == priced:
         return ""
     return ui.note(ui.STALE)
 
@@ -418,22 +447,29 @@ def kpis_view(
         return ui.error(result["error"])
     current = fingerprint(store, rows, corr, data, paths)
     if not _fresh(result, current):
-        return ui.note(PRICING)
+        return dash.no_update
     assert result is not None
     terms = build_coupon(coupon_spec_of(store or {}), (store or {})["terms"])
     price = result["total"][0]
     fresh = _fresh(greeks, current)
     now = greeks_now(greeks) if fresh else None  # type: ignore[arg-type]
-    state = {"store": store, "market": data, "rows": rows, "corr": corr, "result": result}
-    if fresh:
-        state["greeks"] = greeks
     return ui.headline(
         f"Holder of the {terms.note.name.lower()}",
         f"{price:.2f} %",
-        f"{price / 100.0 * terms.notional:,.0f} for the notional",
+        f"{ui.spaced(price / 100.0 * terms.notional)} for the notional",
         now,
-        sheet=ui.sheet_link(sheet_route.href(state)),
     )
+
+
+def _payoff_graph(
+    terms: CouponTerms, rows: Rows | None, corr: Rows | None, data: MarketData
+) -> Any:
+    """The payoff chart of the note, with today's worst performance."""
+    try:
+        today = basket_of(list(rows or []), corr, data).today_worst_pct()
+    except ValueError:
+        today = 100.0
+    return ui.payoff_graph(figure=figures.coupon_payoff_figure(terms.note, today))
 
 
 def price_headline(
@@ -458,18 +494,12 @@ def payoff_view(
     active: str | None,
 ) -> Any:
     """What the note pays at maturity if never called."""
-    if active != "payoff":
+    if active != "payoff" or not store:
         return dash.no_update
     try:
-        terms = build_coupon(coupon_spec_of(store or {}), (store or {})["terms"])
-    except (ValueError, KeyError) as exc:
-        return ui.error(
-            str(exc) if isinstance(exc, ValueError) else "Set the terms of the product."
-        )
-    try:
-        today = basket_of(list(rows or []), corr, data).today_worst_pct()
-    except ValueError:
-        today = 100.0
+        terms = build_coupon(coupon_spec_of(store), store.get("terms", {}))
+    except ValueError as exc:
+        return ui.error(str(exc))
     note = terms.note
     fresh = _fresh(result, fingerprint(store, rows, corr, data, paths))
     price = result["total"][0] if fresh and result else None
@@ -492,45 +522,27 @@ def payoff_view(
     points = coupon_breakevens(note, price) if price is not None else []
     return html.Div(
         [
-            dcc.Graph(
-                figure=figures.coupon_payoff_figure(note, today), config={"displaylogo": False}
+            _payoff_graph(terms, rows, corr, data),
+            ui.scenario_block(
+                "Paid at maturity if never called",
+                ui.scenario_table("Worst performance", levels, table_rows, points),
             ),
-            html.H6("Paid at maturity if never called", className="mt-2"),
-            ui.scenario_table("Worst performance", levels, table_rows, points),
             *notes,
         ]
     )
 
 
-def coupon_view(
-    result: dict[str, Any] | None,
-    store: dict[str, Any] | None,
-    rows: Rows | None,
-    corr: Rows | None,
-    data: MarketData,
-    paths: Any,
-    active: str | None,
-) -> Any:
-    """The observation schedule: dates, coupons, barriers, probability of a call."""
-    if active != "coupon":
+def coupon_view(store: dict[str, Any] | None, active: str | None) -> Any:
+    """The observation schedule: dates, coupons and barriers."""
+    if active != "coupon" or not store:
         return dash.no_update
     try:
-        terms = build_coupon(coupon_spec_of(store or {}), (store or {})["terms"])
-    except (ValueError, KeyError) as exc:
-        return ui.error(
-            str(exc) if isinstance(exc, ValueError) else "Set the terms of the product."
-        )
-    fresh = _fresh(result, fingerprint(store, rows, corr, data, paths))
-    schedule = schedule_rows(terms.note, result if fresh else None)
+        terms = build_coupon(coupon_spec_of(store), store.get("terms", {}))
+    except ValueError as exc:
+        return ui.error(str(exc))
     body = [
-        [
-            f"{t:.2f}",
-            f"{c:.2f}",
-            f"{cl:g}",
-            "" if a is None else f"{a:g}",
-            "" if p is None else f"{p:.1f}",
-        ]
-        for t, c, cl, a, p in schedule
+        [f"{t:.2f}", f"{c:.2f}", f"{cl:g}", "" if a is None else f"{a:g}"]
+        for t, c, cl, a in schedule_rows(terms.note)
     ]
     return html.Div([html.H6("Observation schedule"), ui.table(SCHEDULE_HEADER, body)])
 
@@ -552,15 +564,16 @@ def decomposition_view(
         return ui.error(result["error"])
     current = fingerprint(store, rows, corr, data, paths)
     if not _fresh(result, current):
-        return ui.note(PRICING)
+        return ui.waiting(PRICING)
     assert result is not None
     terms = build_coupon(coupon_spec_of(store or {}), (store or {})["terms"])
     fresh = _fresh(greeks, current)
     children: list[Any] = [
+        _payoff_graph(terms, rows, corr, data),
         ui.bricks_table(brick_rows(terms.note, result, greeks if fresh else None)),
     ]
     if not fresh:
-        children.append(ui.note(COMPUTING))
+        children.append(ui.waiting(COMPUTING))
     return html.Div(children)
 
 
@@ -611,7 +624,7 @@ def greeks_view(
         return dash.no_update
     current = fingerprint(store, rows, corr, data, paths)
     if not _fresh(greeks, current):
-        return ui.note(COMPUTING)
+        return ui.waiting(COMPUTING)
     assert greeks is not None
     terms = build_coupon(coupon_spec_of(store or {}), (store or {})["terms"])
     now = greeks_now(greeks)
@@ -622,7 +635,7 @@ def greeks_view(
             [
                 a["name"],
                 ui.fmt(a["delta"], 2),
-                ui.fmt(a["gamma"], 3),
+                ui.fmt(a["gamma"], 2),
                 ui.fmt(a["vega"], 3),
             ]
             for a in assets
@@ -635,7 +648,7 @@ def greeks_view(
         x = np.array([100.0])
         curves = {k: np.array([float(v or 0.0)]) for k, v in now.items()}
         cards, notes = ex.greek_cards("note", now, x, curves, {}, AXIS, noisy=True)
-        return html.Div([*children, ui.greek_cards(cards, notes), ui.note(COMPUTING)])
+        return html.Div([*children, ui.greek_cards(cards, notes), ui.waiting(DRAWING)])
     x = np.array(profile["levels"])
     curves = {k: np.array(v) for k, v in profile["profile"].items()}
     levels = {lv.name: lv.value_pct for lv in terms.note.levels}
@@ -720,18 +733,29 @@ def register(app: dash.Dash) -> None:
         Input("cn-correlation", "rowData"),
         Input("cn-paths", "value"),
         Input("product-store", "data"),
-        rows,
-        corr,
-        paths,
+        Input("cn-priced-rows", "data"),
+        Input("cn-priced-corr", "data"),
+        Input("cn-priced-paths", "data"),
     )(underlyings_status)
+    # a spinner shows while the price, then the Greeks, are being computed
     app.callback(
         Output("cn-result", "data"),
         *inputs,
-        running=[(Output("price-run", "disabled"), True, False)],
+        running=[
+            (Output("price-run", "disabled"), True, False),
+            (Output("cn-pricing", "style"), ui.SHOWN, ui.HIDDEN),
+        ],
     )(price_compute)
-    app.callback(Output("product-greeks", "data"), result, store, rows, corr, data, paths)(
-        greeks_compute
-    )
+    app.callback(
+        Output("product-greeks", "data"),
+        result,
+        store,
+        rows,
+        corr,
+        data,
+        paths,
+        running=[(Output("cn-computing", "style"), ui.SHOWN, ui.HIDDEN)],
+    )(greeks_compute)
     app.callback(Output("cn-kpis", "children"), result, *inputs)(price_headline)
     app.callback(
         Output("cn-kpis", "children", allow_duplicate=True),
@@ -745,7 +769,7 @@ def register(app: dash.Dash) -> None:
         prevent_initial_call=True,
     )(kpis_view)
     app.callback(Output("cn-payoff", "children"), result, *inputs, tab)(payoff_view)
-    app.callback(Output("cn-coupon", "children"), result, *inputs, tab)(coupon_view)
+    app.callback(Output("cn-coupon", "children"), Input("product-store", "data"), tab)(coupon_view)
     app.callback(Output("cn-decomposition", "children"), result, greeks, *inputs, tab)(
         decomposition_view
     )

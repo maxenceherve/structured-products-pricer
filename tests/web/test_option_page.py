@@ -10,7 +10,7 @@ from spricer.bricks import BarrierOption
 from spricer.hedging import static_hedge
 from spricer.monitoring import Monitoring
 from web import explain as ex
-from web import figures, registry, risk_panel, sheet_route, ui
+from web import figures, registry, risk_panel, ui
 from web import option_page as page
 from web.market import default_data, market_from_data
 from web.notes import CATALOG, default_terms
@@ -153,6 +153,37 @@ def test_collect_reads_the_terms_and_the_product():
     assert out == {"slug": "call", "terms": {"side": "Short", "maturity": 2.0}}
 
 
+def test_the_notional_is_typed_and_shown_with_spaces():
+    assert ui.spaced(1_000_000.0) == "1 000 000"
+    assert ui.spaced(1234.5, 2) == "1 234.50"
+    assert ui.amount("n", 1_000_000.0).value == "1 000 000"
+    assert ui.to_number("2 500 000") == 2_500_000.0
+    assert ui.to_number("2,500,000") == 2_500_000.0
+    assert ui.to_number(3.0) == 3.0
+    assert ui.to_number("a lot") == "a lot"  # left as typed: the page says it is not a number
+    ids = [{"type": "term", "key": "notional"}]
+    assert ui.collect(["2 000 000"], ids, "/product/call")["terms"] == {"notional": 2_000_000.0}
+    # the same reading tells whether the form still matches what was priced
+    priced = {"slug": "call", "terms": {"notional": 2_000_000.0}}
+    assert ui.price_status(["2 000 000"], {}, priced, ids, {}) == ""
+    assert "changed" in text_of(ui.price_status(["3 000 000"], {}, priced, ids, {}))
+    assert "must be a number" in text_of(page.kpis(store("call", notional="a lot"), default_data()))
+
+
+def test_the_decomposition_shows_the_payoff_above_its_bricks():
+    out = page.decomposition_view(store("bull-call-spread"), default_data(), "decomposition")
+    graph, table = out.children
+    assert graph.figure.data[-1].name == "Paid at maturity"
+    assert graph.style == {"height": "450px"}  # the same chart as the Payoff tab
+    assert "Long call" in text_of(table)
+
+
+def test_nothing_to_hedge_on_a_position_without_delta_or_gamma():
+    out = text_of(view(store("box-spread"), "Delta", *HEDGE_ARGS)[0])
+    assert "nothing to hedge" in out
+    assert "shares" not in out
+
+
 def test_kpis():
     text = text_of(page.kpis(store("call"), default_data()))
     assert "Long call" in text
@@ -268,7 +299,7 @@ def test_static_hedge_readings_follow_the_buyer_s_gamma():
 def test_static_hedge_quantities_are_for_the_notional():
     out = text_of(view(store("call", notional=2_000_000.0), "Delta", *HEDGE_ARGS)[0])
     delta = display_greeks(position("call").strategy, MARKET)["Delta (%)"]
-    assert f"{delta / 100.0 * 2_000_000.0 / MARKET.spot:,.0f} shares" in out
+    assert f"{ui.spaced(delta / 100.0 * 2_000_000.0 / MARKET.spot)} shares" in out
 
 
 def test_static_hedge_errors_and_hidden_tab():
@@ -287,8 +318,8 @@ def test_static_reading_of_a_flat_gamma_position():
     pos = position("synthetic-forward")
     hedge = static_hedge(pos.strategy.greeks(MARKET))
     lines = ex.static_reading(hedge, 10, short=False)
-    assert not any("gamma**" in line for line in lines)
-    assert "short gamma at today's spot" in lines[-1]
+    assert not any("short gamma" in line or "long gamma" in line for line in lines)
+    assert "no gamma" in lines[-1]
 
 
 def test_only_a_flat_payoff_is_drawn_against_the_underlying():
@@ -303,29 +334,3 @@ def test_european_barrier_payoff_has_no_two_scenarios():
     assert pos.strategy.legs[0].brick.monitoring is Monitoring.EUROPEAN
     fig = figures.option_payoff_figure(pos)
     assert fig.data[-1].name == "Paid at maturity"
-
-
-@pytest.mark.parametrize(
-    ("slug", "terms", "phrases"),
-    [
-        (
-            "bull-call-spread",
-            {},
-            ["Breakeven at 104.5 %", "most you can lose", "Brick decomposition"],
-        ),
-        ("covered-call", {"side": "Short"}, ["Short options", "Delta one"]),
-        (
-            "up-and-out-call",
-            {"monitoring": "continuous"},
-            ["American (continuous)", "Paid if the barrier was never touched"],
-        ),
-        ("up-and-out-call", {"monitoring": "european"}, ["European (at maturity)"]),
-        ("digital-call", {"maturity": 1.0}, ["Breakeven at"]),
-    ],
-)
-def test_option_sheets(slug, terms, phrases):
-    content = sheet_route.sheet_html({"store": store(slug, **terms), "market": default_data()})
-    assert "-product-sheet.html" in content
-    for phrase in phrases:
-        assert phrase in content, phrase
-    assert ">1 year<" in content

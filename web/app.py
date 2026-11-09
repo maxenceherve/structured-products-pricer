@@ -20,7 +20,6 @@ from web import (
     option_page,
     registry,
     risk_panel,
-    sheet_route,
     solver,
     ui,
 )
@@ -40,6 +39,28 @@ FONTS = (
     "&family=IBM+Plex+Serif:ital,wght@0,500;0,600;1,400&display=swap"
 )
 
+
+# Browser-side: "1000000" becomes "1 000 000" when the user leaves the field
+FORMAT_AMOUNT = """
+function (blur, submit, value) {
+    const typed = String(value == null ? "" : value).replace(/[\\s\\u00a0,]/g, "");
+    if (typed === "" || isNaN(Number(typed))) { return window.dash_clientside.no_update; }
+    const [whole, decimals] = typed.split(".");
+    const grouped = whole.replace(/\\B(?=(\\d{3})+(?!\\d))/g, " ");
+    return decimals ? grouped + "." + decimals : grouped;
+}
+"""
+# Browser-side: scroll to the price when it is not on screen (small screens, long forms)
+SHOW_RESULTS = """
+function (store) {
+    const numbers = document.getElementById("product-kpis");
+    if (!store || !numbers) { return; }
+    const top = numbers.getBoundingClientRect().top;
+    if (top < 0 || top > 0.6 * window.innerHeight) {
+        numbers.scrollIntoView({behavior: "smooth", block: "start"});
+    }
+}
+"""
 
 # --- Pure functions behind the callbacks -------------------------------------------------------
 
@@ -144,7 +165,7 @@ def market_summary(data: MarketData) -> Any:
         return html.Span(f"The market data are invalid: {exc}", className="neg")
     atm = 100.0 * float(market.vol.vol(market.spot, 1.0))
     figures = (
-        ("Spot", f"{market.spot:,.2f}"),
+        ("Spot", ui.spaced(market.spot, 2)),
         ("Rate", f"{100 * market.rate:.2f} %"),
         ("Dividend", f"{100 * market.dividend_yield:.2f} %"),
         ("Funding spread", f"{funding_bp(data):g} bp"),
@@ -294,13 +315,25 @@ def create_app() -> dash.Dash:
         Input("product-store", "data"),
         State("priced-market", "data"),
     )(kpis)
+    # the notional keeps a space between thousands once typed
+    app.clientside_callback(  # type: ignore[no-untyped-call]
+        FORMAT_AMOUNT,
+        Output(ui.term("notional"), "value", allow_duplicate=True),
+        Input(ui.term("notional"), "n_blur"),
+        Input(ui.term("notional"), "n_submit"),
+        State(ui.term("notional"), "value"),
+        prevent_initial_call=True,
+    )
+    # after Price, the numbers come into view when the form has pushed them off the screen
+    app.clientside_callback(  # type: ignore[no-untyped-call]
+        SHOW_RESULTS, Input("product-store", "data"), prevent_initial_call=True
+    )
     risk_panel.register(app)
     solver.register(app)
     option_page.register(app)
     note_page.register(app)
     coupon_page.register(app)
     finder_page.register(app)
-    sheet_route.register(app.server)
     return app
 
 

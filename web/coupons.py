@@ -263,11 +263,6 @@ def result_json(result: CouponNoteMonteCarlo) -> dict[str, Any]:
     return {
         "total": _estimate(result.total),
         "legs": [_estimate(e) for e in result.legs],
-        "calls": [_estimate(e) for e in result.call_probability],
-        "life": _estimate(result.expected_life),
-        "loss": _estimate(result.loss_probability),
-        "breach": _estimate(result.breach_probability),
-        "paths": result.total.n_paths,
     }
 
 
@@ -363,19 +358,9 @@ def greeks_now(greeks: dict[str, Any]) -> dict[str, float | None]:
     }
 
 
-def schedule_rows(note: CouponNote, result: dict[str, Any] | None) -> list[list[Any]]:
-    """Date, coupon, coupon barrier, autocall barrier and call probability of each date."""
-    calls = result["calls"] if result else [[None, None]] * len(note.observations)
-    return [
-        [
-            o.time,
-            o.coupon,
-            o.coupon_level,
-            o.autocall_level,
-            None if p is None else 100.0 * p,
-        ]
-        for o, (p, _) in zip(note.observations, calls, strict=True)
-    ]
+def schedule_rows(note: CouponNote) -> list[list[Any]]:
+    """Date, coupon, coupon barrier and autocall barrier of each observation."""
+    return [[o.time, o.coupon, o.coupon_level, o.autocall_level] for o in note.observations]
 
 
 def coupon_spec_of(store: dict[str, Any]) -> CouponNoteSpec:

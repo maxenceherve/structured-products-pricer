@@ -36,7 +36,7 @@ def test_results_rank_explain_and_link():
     )
     assert "1. Shark note (up)" in text
     assert "/product/shark-note-up" in text
-    assert f"Every product, ranked ({len(CARDS)})" in text
+    assert f"The {len(CARDS)} products, ranked" in text
     assert "ranking-table" in text
     assert "ranking-out" in text  # products that can lose more than accepted are greyed out
 

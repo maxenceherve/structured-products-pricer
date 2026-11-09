@@ -162,6 +162,8 @@ def tour(rec: Recorder, url: str) -> None:
 
     # The solver: the bonus level that makes the note worth 99 %, then priced.
     rec.tab("Payoff", hold=800)
+    rec.click(page.locator(".solve-block .accordion-button"))
+    rec.settle(600)
     rec.click(page.locator("#solve-term"))
     page.locator("#solve-term").select_option(label="Bonus level")
     rec.snap(700)

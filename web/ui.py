@@ -12,6 +12,7 @@ from dash import dcc, html, no_update
 
 from web import registry
 from web.explain import Card
+from web.explain import spaced as spaced
 from web.options import MONITORING_HELP, MONITORING_LABELS
 from web.registry import Product
 
@@ -28,6 +29,21 @@ def field(label: str, control: Any) -> html.Div:
 def number(id_: Any, value: Any, step: float, **kwargs: Any) -> dbc.Input:
     """A number input that reports its value when the user leaves it or presses Enter."""
     return dbc.Input(id=id_, type="number", value=value, step=step, debounce=True, **kwargs)
+
+
+def amount(id_: Any, value: float) -> dbc.Input:
+    """An amount of money, typed and shown with a space between thousands: 1 000 000."""
+    return dbc.Input(id=id_, type="text", inputMode="numeric", value=spaced(value), debounce=True)
+
+
+def to_number(value: Any) -> Any:
+    """A typed amount ("1 000 000") as a number; what cannot be read is left as typed."""
+    if not isinstance(value, str):
+        return value
+    try:
+        return float(value.replace(" ", "").replace("\u00a0", "").replace(",", ""))
+    except ValueError:
+        return value
 
 
 def segmented(id_: Any, options: Any, value: str) -> dbc.RadioItems:
@@ -71,32 +87,33 @@ def price_block() -> html.Div:
     )
 
 
-def solver_block(terms: dict[str, str], target: float, button_id: str = "solve-run") -> html.Div:
+def solver_block(terms: dict[str, str], target: float, button_id: str = "solve-run") -> Any:
     """Bottom of the terms form: find the value of one term that gives a target price.
 
     ``terms`` maps the keys of the terms that can be solved to their labels.
     """
-    return html.Div(
-        [
-            html.H6("Solver", className="mb-1"),
-            note("The value of one term that gives a target price, the other terms fixed."),
-            dbc.Row(
-                [
-                    dbc.Col(field("Term to find", select("solve-term", terms, next(iter(terms))))),
-                    dbc.Col(field("Target price (%)", number("solve-target", target, 0.25))),
-                ],
-                className="g-2",
-            ),
-            dbc.Button(
-                [html.I(className="bi bi-bullseye me-1"), "Solve"],
-                id=button_id,
-                color="primary",
-                outline=True,
-                n_clicks=0,
-                className="w-100",
-            ),
-            dcc.Loading(html.Div(id="solve-result", className="mt-2")),
-        ],
+    content = [
+        note("The value of one term that gives a target price, the other terms fixed."),
+        dbc.Row(
+            [
+                dbc.Col(field("Term to find", select("solve-term", terms, next(iter(terms))))),
+                dbc.Col(field("Target price (%)", number("solve-target", target, 0.25))),
+            ],
+            className="g-2",
+        ),
+        dbc.Button(
+            [html.I(className="bi bi-bullseye me-1"), "Solve"],
+            id=button_id,
+            color="primary",
+            outline=True,
+            n_clicks=0,
+            className="w-100",
+        ),
+        dcc.Loading(html.Div(id="solve-result", className="mt-2")),
+    ]
+    return dbc.Accordion(
+        dbc.AccordionItem(content, title="Solver: find a term for a target price"),
+        start_collapsed=True,
         className="solve-block mt-3",
     )
 
@@ -123,6 +140,11 @@ def error(message: str) -> dbc.Alert:
 def note(text: str) -> html.P:
     """A small explanatory paragraph."""
     return html.P(text, className="field-help")
+
+
+def waiting(text: str) -> html.Div:
+    """A spinner and what is being computed: the page is working, not stuck."""
+    return html.Div([dbc.Spinner(size="sm", color="primary"), html.Span(text)], className="waiting")
 
 
 def table(
@@ -163,8 +185,9 @@ def kpi(label: str, value: str, sub: str = "", featured: bool = False) -> dbc.Co
     )
 
 
+# digits shown for each Greek, everywhere on the site, and its unit
 GREEK_CELLS = {
-    "Delta (%)": (1, "per +1 % on the underlying"),
+    "Delta (%)": (2, "per +1 % on the underlying"),
     "Gamma (%)": (2, "Δ change per +1 %"),
     "Vega (%)": (3, "per vol point"),
     "Theta (%)": (4, "per day"),
@@ -177,7 +200,6 @@ def headline(
     price: str,
     price_sub: str,
     greeks: Mapping[str, float | None] | None,
-    sheet: Any = None,
     below: Sequence[Any] = (),
 ) -> html.Div:
     """The numbers at the top of every product page: the price and the five Greeks.
@@ -194,7 +216,6 @@ def headline(
             html.Div(name, className="position-name mb-2"),
             dbc.Row(kpi("Price", price, price_sub, featured=True), className="g-2"),
             dbc.Row(cells, className="g-2 headline-row"),
-            sheet,
             *below,
         ]
     )
@@ -210,11 +231,11 @@ def bricks_table(rows: Sequence[Mapping[str, Any]]) -> dbc.Table:
         cells: list[Any] = [
             html.Span(row["Brick"], className=side_class(row["Brick"])),
             row["Terms"],
-            fmt(row["Price (%)"], 3),
+            fmt(row["Price (%)"], 2),
         ]
-        for key in GREEK_CELLS:
+        for key, (digits, _) in GREEK_CELLS.items():
             value = row[key]
-            cells.append("" if value is None else fmt(value, 4 if key[:2] in ("Th", "Rh") else 2))
+            cells.append("" if value is None else fmt(value, digits))
         body.append(cells)
     header = ["Brick", "Terms", "Price (%)", *GREEK_CELLS]
     return table(header, body, total=len(rows) > 1, compact=True)
@@ -250,14 +271,19 @@ def tab_bar(tabs: tuple[str, ...], first: str) -> dbc.Tabs:
     )
 
 
-def payoff_graph(id_: str) -> dcc.Graph:
-    """The payoff chart of a tab that starts hidden: it takes its width when the tab shows.
+def payoff_graph(id_: str | None = None, figure: Any = None) -> dcc.Graph:
+    """The payoff chart, the same size on every page and in every tab that shows it.
 
     The height is explicit: a responsive graph is 100 % of a parent that has none, so without it
     the graph collapses when its tab comes back and the drawing spills over what follows.
     """
+    props: dict[str, Any] = {}
+    if id_ is not None:
+        props["id"] = id_
+    if figure is not None:
+        props["figure"] = figure
     return dcc.Graph(
-        id=id_, config={"displaylogo": False}, responsive=True, style={"height": "450px"}
+        config={"displaylogo": False}, responsive=True, style={"height": "450px"}, **props
     )
 
 
@@ -379,15 +405,22 @@ def price_status(
     """Tell when the numbers on screen are no longer those of the form or of the market."""
     if not store:
         return ""
-    terms = {i["key"]: v for i, v in zip(ids, values, strict=True)}
+    terms = _terms(values, ids)
     return note(STALE) if terms != store["terms"] or data != priced_market else ""
 
 
 def collect(values: list[Any], ids: list[dict[str, str]], pathname: str | None) -> dict[str, Any]:
     """A product page's terms as stored JSON: product slug and terms."""
     slug = (pathname or "").rstrip("/").removeprefix("/product/")
+    return {"slug": slug, "terms": _terms(values, ids)}
+
+
+def _terms(values: list[Any], ids: list[dict[str, str]]) -> dict[str, Any]:
+    """The terms typed in a form, the notional read as a number."""
     terms = {i["key"]: v for i, v in zip(ids, values, strict=True)}
-    return {"slug": slug, "terms": terms}
+    if "notional" in terms:
+        terms["notional"] = to_number(terms["notional"])
+    return terms
 
 
 def greek_cards(cards: Sequence[Card], notes: Sequence[str] = ()) -> html.Div:
@@ -477,16 +510,9 @@ def scenario_table(
     )
 
 
-def sheet_link(href: str | None, id_: str = "sheet-link") -> html.A:
-    """Link that opens the product sheet in a new tab (it can be downloaded from there)."""
-    return html.A(
-        "See the product sheet",
-        id=id_,
-        href=href,
-        target="_blank",
-        rel="noopener",
-        className="btn btn-outline-primary btn-sm mt-2",
-    )
+def scenario_block(title: str, table: Any) -> html.Div:
+    """The table of what is paid, under its title, centred under the payoff chart."""
+    return html.Div([html.H6(title), table], className="scenario-block")
 
 
 PREFILL_LABELS = {

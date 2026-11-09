@@ -26,7 +26,7 @@ from web.thumbnails import payoff_data_uri
 
 
 def top_bar() -> dbc.Navbar:
-    """Logo, product search and the market data button."""
+    """Logo, product search, the product finder and the market data button."""
     return dbc.Navbar(
         dbc.Container(
             [
@@ -42,12 +42,26 @@ def top_bar() -> dbc.Navbar:
                     debounce=False,
                     className="search-box",
                 ),
+                dcc.Link(
+                    [
+                        html.I(className="bi bi-compass me-2"),
+                        html.Span("Find a product for my view", className="d-none d-md-inline"),
+                        html.Span("Find a product", className="d-md-none"),
+                    ],
+                    href="/finder",
+                    id="finder-button",
+                    className="btn btn-primary finder-button",
+                    title="Answer five questions: the products that fit your market view",
+                ),
                 dbc.Button(
-                    html.I(className="bi bi-gear-fill"),
+                    [
+                        html.I(className="bi bi-gear-fill"),
+                        html.Span("Market data", className="d-none d-sm-inline ms-2"),
+                    ],
                     id="market-button",
                     color="light",
                     className="gear-button",
-                    title="Market data and volatility surface",
+                    title="Spot, rates, dividends and the volatility surface",
                     n_clicks=0,
                 ),
             ],
@@ -244,10 +258,17 @@ def card(product: Product) -> dbc.Col:
 
 
 def _family_shape(family: str) -> html.A:
-    """A family drawn by the payoff of its first product: a link to its section."""
-    first = next(p for p in registry.PRODUCTS if p.family == family)
+    """A family drawn by the payoff of its first product: a button that jumps to its section."""
+    members = [p for p in registry.PRODUCTS if p.family == family]
     return html.A(
-        [html.Img(src=payoff_data_uri(first), alt=""), family],
+        [
+            html.Img(src=payoff_data_uri(members[0]), alt=""),
+            html.Span(family, className="hero-shape-name"),
+            html.Span(
+                [f"{len(members)} products ", html.I(className="bi bi-arrow-down-short")],
+                className="hero-shape-count",
+            ),
+        ],
         href=f"#{registry.slugify(family)}",
         className="hero-shape",
     )
@@ -261,33 +282,20 @@ def gallery(query: str | None = None) -> html.Div:
         sections.append(
             html.Div(
                 [
-                    html.Div(
-                        [
-                            html.H1("Structured Products Pricer", className="hero-title"),
-                            html.P(
-                                "Price options and structured products on your own volatility "
-                                "smile: the payoff, the bricks, the Greeks and what they mean, the "
-                                "hedge and a product sheet for each of them.",
-                                className="hero-text",
-                            ),
-                        ]
+                    html.H1("Structured Products Pricer", className="hero-title"),
+                    html.P(
+                        "Price options and structured products on your own volatility smile: "
+                        "the payoff, the bricks, the Greeks and what they mean, and the hedge "
+                        "of each of them.",
+                        className="hero-text",
                     ),
+                    html.Div("Jump to a family", className="hero-label"),
                     html.Nav(
                         [_family_shape(f) for f in registry.FAMILIES],
                         className="hero-shapes",
                     ),
                 ],
                 className="hero",
-            )
-        )
-        sections.append(
-            html.Div(
-                [
-                    "Not sure which product fits your view? ",
-                    dcc.Link("Answer five questions in the product finder", href="/finder"),
-                    ".",
-                ],
-                className="finder-banner mb-2",
             )
         )
     if not products:

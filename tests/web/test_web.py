@@ -3,7 +3,6 @@
 import base64
 import json
 import xml.etree.ElementTree as ET
-import zlib
 
 import dash
 import numpy as np
@@ -19,7 +18,7 @@ from spricer.products.participation import (
     YIELD_CERTIFICATES,
 )
 from spricer.strategies import CATALOG
-from web import layout, registry, sheet_route, ui
+from web import layout, registry, ui
 from web.app import (
     apply_edits,
     create_app,
@@ -31,7 +30,6 @@ from web.app import (
     toggle,
 )
 from web.market import MATURITY, default_data, market_from_data, strike_field
-from web.options import setup_of
 from web.thumbnails import payoff_data_uri, payoff_svg
 
 
@@ -237,7 +235,7 @@ def test_the_app_builds_with_every_piece():
     text = text_of(app.layout)
     for piece in ("market-panel", "vol-grid", "search", "market-button", "page"):
         assert piece in text
-    assert len(app.callback_map) == 36
+    assert len(app.callback_map) == 38
     assert isinstance(layout.not_found("/x"), html.Div)
 
 
@@ -271,40 +269,6 @@ def test_the_finder_answers_prefill_the_product_pages():
     assert "Set from your answers" not in text_of(route("/product/call", None, None))
 
 
-# --- Product sheets in a new tab ----------------------------------------------------------------
-
-
-def test_the_sheet_route_serves_a_linked_product():
-    client = create_app().server.test_client()
-    product = registry.find("bull-call-spread")
-    assert product is not None
-    found = setup_of(product)
-    assert found is not None
-    store = {"slug": "bull-call-spread", "terms": found.default_terms()}
-    link = sheet_route.href({"store": store, "market": default_data()})
-    page = client.get(link)
-    assert page.status_code == 200
-    assert page.mimetype == "text/html"
-    body = page.get_data(as_text=True)
-    assert "bull call spread" in body
-    assert "Print or save as PDF" in body
-    a_list = base64.urlsafe_b64encode(zlib.compress(b"[1]")).decode("ascii")
-    for broken in ["/sheet", "/sheet?s=not-a-link", "/sheet?s=" + a_list]:
-        page = client.get(broken)
-        assert page.status_code == 400
-        assert "No sheet to show" in page.get_data(as_text=True)
-    unknown = sheet_route.href({"store": {"slug": "nothing", "terms": {}}, "market": {}})
-    assert client.get(unknown).status_code == 400
-
-
-def test_the_sheet_link_opens_a_new_tab():
-    link = ui.sheet_link("/sheet?s=x")
-    props = link.to_plotly_json()["props"]
-    assert props["target"] == "_blank"
-    assert props["href"] == "/sheet?s=x"
-    assert link.children == "See the product sheet"
-
-
 def test_the_bricks_table_is_the_same_for_every_product():
     greeks = dict.fromkeys(ui.GREEK_CELLS, 1.0)
     one = {"Brick": "Long call", "Terms": "K 100%", "Price (%)": 5.0, **greeks}
@@ -318,9 +282,9 @@ def test_the_bricks_table_is_the_same_for_every_product():
 
 def test_the_headline_is_the_same_for_every_product():
     greeks = dict.fromkeys(ui.GREEK_CELLS, 1.0)
-    text = str(ui.headline("Name", "1 %", "sub", greeks, sheet="link"))
+    text = str(ui.headline("Name", "1 %", "sub", greeks))
     assert "\\u00b1" not in text
-    for piece in ("Name", "Delta", "Gamma", "Vega", "Theta", "Rho", "link"):
+    for piece in ("Name", "Delta", "Gamma", "Vega", "Theta", "Rho"):
         assert piece in text
     computing = str(ui.headline("Name", "1 %", "sub", None))
     assert "..." in computing
