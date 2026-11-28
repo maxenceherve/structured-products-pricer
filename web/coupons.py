@@ -24,7 +24,6 @@ from spricer.products.coupon_notes import (
     FREQUENCIES,
     CouponNote,
     CouponNoteSpec,
-    LifeState,
 )
 from web import registry
 from web.market import MATURITY, MarketData, funding_bp, market_from_data
@@ -60,9 +59,6 @@ def default_terms(spec: CouponNoteSpec) -> Terms:
         "notional": 1_000_000.0,
         "spread_bp": None,  # the market's funding spread
         "monitoring": "european",
-        "elapsed": 0.0,
-        "memory_accrued": 0.0,
-        "breached": False,
     }
     for p in spec.params:
         terms[p.key] = bool(p.default) if p.kind == "toggle" else p.default
@@ -92,11 +88,10 @@ class CouponTerms:
     notional: float
     spread: float
     monitoring: Monitoring
-    state: LifeState
 
     def build(self, values: dict[str, float]) -> CouponNote:
         """The note with other term values (same dates and barrier observation)."""
-        return self.spec.build(values, self.maturity, self.frequency, self.monitoring, self.state)
+        return self.spec.build(values, self.maturity, self.frequency, self.monitoring)
 
 
 def build_coupon(spec: CouponNoteSpec, terms: Terms, funding: float = 0.0) -> CouponTerms:
@@ -125,14 +120,9 @@ def build_coupon(spec: CouponNoteSpec, terms: Terms, funding: float = 0.0) -> Co
         if spec.monitoring_choice
         else Monitoring.EUROPEAN
     )
-    state = LifeState(
-        _number(terms, "elapsed", "The years since issue", positive=False),
-        _number(terms, "memory_accrued", "The coupons in memory", positive=False),
-        bool(terms.get("breached")),
-    )
-    note = spec.build(values, maturity, frequency, monitoring, state)
+    note = spec.build(values, maturity, frequency, monitoring)
     return CouponTerms(
-        spec, note, values, maturity, frequency, issue_price, notional, spread, monitoring, state
+        spec, note, values, maturity, frequency, issue_price, notional, spread, monitoring
     )
 
 
@@ -228,6 +218,32 @@ def nearest_rows(names: list[str], rows: Rows) -> Rows:
     return [
         {"Name": a, **{b: round(float(fixed[i, j]), 4) for j, b in enumerate(names)}}
         for i, a in enumerate(names)
+    ]
+
+
+def correlation_pairs(names: list[str], previous: Rows | None = None) -> Rows:
+    """One line per pair of underlyings, as typed on the page: pairs already typed are kept."""
+    known = {(str(r["First"]), str(r["Second"])): r["Correlation"] for r in previous or []}
+    return [
+        {"First": a, "Second": b, "Correlation": known.get((a, b), DEFAULT_CORRELATION)}
+        for i, a in enumerate(names)
+        for b in names[i + 1 :]
+    ]
+
+
+def pairs_to_rows(names: list[str], pairs: Rows) -> Rows:
+    """The correlation matrix of the pairs, as rows (one per underlying), the same both ways."""
+    typed = [{"Name": p["First"], str(p["Second"]): p["Correlation"]} for p in pairs]
+    mirrored = [{"Name": p["Second"], str(p["First"]): p["Correlation"]} for p in pairs]
+    return correlation_rows(names, typed + mirrored)
+
+
+def nearest_pairs(names: list[str], pairs: Rows) -> Rows:
+    """The nearest valid correlation matrix to the pairs typed, as pairs again."""
+    fixed = {str(r["Name"]): r for r in nearest_rows(names, pairs_to_rows(names, pairs))}
+    return [
+        {"First": p["First"], "Second": p["Second"], "Correlation": fixed[p["First"]][p["Second"]]}
+        for p in pairs
     ]
 
 

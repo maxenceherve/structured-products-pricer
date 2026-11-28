@@ -14,7 +14,6 @@ from spricer.products import capital_protection as cp
 from spricer.products.coupon_notes import (
     COUPON_NOTE_CATALOG,
     CouponNote,
-    LifeState,
     Observation,
     athena,
     autocallable_reverse_convertible,
@@ -37,11 +36,9 @@ def within(est, exact, n_se=N_SE):
 # --- Schedules and builders ------------------------------------------------------------------
 
 
-def test_schedule_counts_from_issue_and_drops_past_dates():
+def test_schedule_counts_the_dates_from_issue():
     assert schedule(1.0, 4) == [(1, 0.25), (2, 0.5), (3, 0.75), (4, 1.0)]
-    seasoned = schedule(2.0, 2, elapsed=0.75)
-    assert [k for k, _ in seasoned] == [2, 3, 4]
-    np.testing.assert_allclose([t for _, t in seasoned], [0.25, 0.75, 1.25])
+    assert schedule(2.0, 2) == [(1, 0.5), (2, 1.0), (3, 1.5), (4, 2.0)]
 
 
 @pytest.mark.parametrize(
@@ -50,7 +47,6 @@ def test_schedule_counts_from_issue_and_drops_past_dates():
         ((0.0, 4), "maturity"),
         ((1.0, 3), "frequency"),
         ((1.1, 4), "whole number"),
-        ((1.0, 4, 1.0), "elapsed"),
     ],
 )
 def test_invalid_schedules_raise(args, message):
@@ -63,20 +59,6 @@ def test_phoenix_counts_non_call_and_step_down_from_issue():
     calls = [o.autocall_level for o in new.observations]
     assert calls == [None, None, 100.0, 95.0, 90.0, 85.0, 80.0, None]
     assert all(o.coupon == 2.0 and o.coupon_level == 70.0 for o in new.observations)
-    alive = phoenix(
-        maturity=2.0,
-        frequency=4,
-        coupon_pa=8.0,
-        non_call=2,
-        step_down=5.0,
-        state=LifeState(elapsed=1.0, memory_accrued=4.0),
-    )
-    assert [o.autocall_level for o in alive.observations] == [90.0, 85.0, 80.0, None]
-    assert alive.memory_accrued == 4.0
-    no_memory = phoenix(
-        maturity=1.0, frequency=4, coupon_pa=8.0, memory=False, state=LifeState(memory_accrued=4.0)
-    )
-    assert no_memory.memory_accrued == 0.0
 
 
 def test_athena_coupons_follow_the_autocall_level():
@@ -112,8 +94,6 @@ def test_reverse_convertibles_have_certain_coupons_and_no_call():
         ({"observations": (Observation(1.0, 1.0, 0.0), Observation(0.5, 1.0, 0.0))}, "increasing"),
         ({"protection_barrier": 0.0}, "protection barrier"),
         ({"put_strike": -1.0}, "put strike"),
-        ({"memory_accrued": -1.0}, "non-negative"),
-        ({"memory_accrued": 2.0}, "with memory"),
     ],
 )
 def test_invalid_coupon_notes_raise(kwargs, message):
@@ -172,15 +152,8 @@ def test_maturity_payoff_loses_below_the_strike_only_after_a_breach():
         barrier_reverse_convertible(
             maturity=2.0, frequency=2, coupon_pa=6.0, barrier=65.0, monitoring=Monitoring.CONTINUOUS
         ),
-        barrier_reverse_convertible(
-            maturity=2.0,
-            frequency=2,
-            coupon_pa=6.0,
-            barrier=65.0,
-            state=LifeState(barrier_breached=True),
-        ),
     ],
-    ids=["RC", "BRC European", "BRC continuous", "BRC breached"],
+    ids=["RC", "BRC European", "BRC continuous"],
 )
 def test_bricks_replicate_reverse_convertibles(note):
     replication = note.replication(100.0)
@@ -283,7 +256,7 @@ def test_autocallable_reverse_convertibles_are_phoenixes_with_certain_coupons_an
     assert called.legs[0].value < evaluate_note(brc, basket, paths).legs[0].value
 
 
-def test_memory_pays_at_least_as_much_and_a_breach_costs(market):
+def test_memory_pays_at_least_as_much(market):
     basket = Basket.single(market)
     with_memory = phoenix(maturity=3.0, frequency=4, coupon_pa=8.0, memory=True)
     without = phoenix(maturity=3.0, frequency=4, coupon_pa=8.0, memory=False)
@@ -291,13 +264,6 @@ def test_memory_pays_at_least_as_much_and_a_breach_costs(market):
     v_mem = evaluate_note(with_memory, basket, paths).total.value
     v_none = evaluate_note(without, basket, paths).total.value
     assert v_mem > v_none
-    accrued = phoenix(maturity=3.0, frequency=4, coupon_pa=8.0, state=LifeState(memory_accrued=6.0))
-    assert evaluate_note(accrued, basket, paths).total.value > v_mem
-    breached = phoenix(
-        maturity=3.0, frequency=4, coupon_pa=8.0, state=LifeState(barrier_breached=True)
-    )
-    result = evaluate_note(breached, basket, paths)
-    assert result.total.value < v_mem
 
 
 def test_the_legs_of_an_athena_are_consistent(market):

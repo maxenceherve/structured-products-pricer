@@ -74,9 +74,6 @@ def simulate_note(
 
 
 def _breached(note: CouponNote, basket: Basket, paths: PathSet, final: FloatArray) -> FloatArray:
-    rows = paths.spots.shape[0]
-    if note.barrier_breached:
-        return np.ones(rows, dtype=bool)
     if note.monitoring is Monitoring.EUROPEAN:
         return np.asarray(final < note.protection_barrier)
     lows = np.column_stack(
@@ -94,7 +91,7 @@ def _cash_flows(
     rows = paths.spots.shape[0]
     rate = basket.rate + credit_spread
     alive = np.ones(rows, dtype=bool)
-    memory = np.full(rows, note.memory_accrued)
+    memory = np.zeros(rows)
     coupons = np.zeros(rows)
     called_cash = np.zeros(rows)
     last = len(note.observations) - 1

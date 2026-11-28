@@ -83,7 +83,7 @@ def coupon_scenarios(note: CouponNote, price: float | None = None) -> tuple[list
     perf = np.array(levels)
     never = np.asarray(note.maturity_payoff(perf, False), dtype=np.float64)
     extra = 0.0 if price is None else _certain_coupons(note) - price
-    if note.monitoring is Monitoring.EUROPEAN or note.barrier_breached:
+    if note.monitoring is Monitoring.EUROPEAN:
         rows = [("Paid at maturity", list(never))]
         if price is not None:
             rows.append(("Gain on the price paid", list(never + extra)))

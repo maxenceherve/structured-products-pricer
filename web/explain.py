@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+import numpy as np
+
 from spricer._typing import FloatArray
 from spricer.greeks_lab import peak, sign_changes
 from spricer.hedging import StaticHedge
@@ -85,6 +87,10 @@ def greek_cards(
             f"The {noun} is worth nothing here and none of its Greeks moves: a barrier is "
             "probably already crossed (knocked out) or out of reach."
         ]
+    # nothing depends on the underlying (a box spread): only time and the rate are left
+    fixed = all(
+        float(np.nanmax(np.abs(profile[k]))) < 1e-6 for k in ("Delta (%)", "Gamma (%)", "Vega (%)")
+    )
     where = peak(x_pct, profile["Gamma (%)"])
     gamma_details = [f"It is largest at **{where:.0f} %** of {axis}"]
     if levels:
@@ -131,6 +137,13 @@ def greek_cards(
             (vega_detail,),
         ),
     ]
+    notes = []
+    if fixed:
+        cards = []
+        notes.append(
+            f"**No delta, no gamma, no vega**: the {noun} pays a fixed amount whatever the "
+            "underlying does. Only the time left and the rate move its value."
+        )
     if theta is None:
         cards.append(
             Card(
@@ -166,7 +179,7 @@ def greek_cards(
             ("The rate moves both the discounting of what is paid and the underlying's forward.",),
         )
     )
-    return cards, []
+    return cards, notes
 
 
 # --- Hedging -----------------------------------------------------------------------------------
