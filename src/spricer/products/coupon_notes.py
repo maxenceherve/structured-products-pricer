@@ -16,10 +16,6 @@ Conventions, shared by every product:
 * the protection barrier is observed as the term sheet says (at maturity, continuously or
   daily), never on a simulation grid.
 
-Products already alive carry their state: observations already past are dropped but the
-schedule (non-call period, step-down) still counts from issue; coupons in memory and a barrier
-already breached are inputs.
-
 Named constructors build the usual products (EUSIPA families 12xx and 13xx): reverse
 convertible, barrier reverse convertible, their autocallable versions (certain coupons until the
 call, no memory), Athena (autocall paying the accumulated coupons when called) and Phoenix
@@ -35,7 +31,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from spricer._typing import FloatArray
-from spricer.bricks import BarrierOption, EuropeanOption, ZeroCoupon
+from spricer.bricks import BarrierOption, ZeroCoupon
 from spricer.monitoring import Monitoring, observation_dates
 from spricer.products.notes import NOTIONAL, Level, LevelKind, Note, NoteLeg
 
@@ -100,10 +96,6 @@ class CouponNote:
         How the protection barrier is observed.
     memory
         Missed coupons are paid later, at the next date where the coupon condition holds.
-    memory_accrued
-        Coupons already missed and kept in memory (% of notional), for a note alive.
-    barrier_breached
-        The protection barrier was already breached (note alive).
     """
 
     name: str
@@ -112,8 +104,6 @@ class CouponNote:
     put_strike: float = 100.0
     monitoring: Monitoring = Monitoring.EUROPEAN
     memory: bool = False
-    memory_accrued: float = 0.0
-    barrier_breached: bool = False
 
     def __post_init__(self) -> None:
         if not self.observations:
@@ -125,10 +115,6 @@ class CouponNote:
             raise ValueError("the protection barrier must be positive")
         if not (np.isfinite(self.put_strike) and self.put_strike > 0.0):
             raise ValueError("the put strike must be positive")
-        if not (np.isfinite(self.memory_accrued) and self.memory_accrued >= 0.0):
-            raise ValueError("coupons in memory must be non-negative")
-        if self.memory_accrued > 0.0 and not self.memory:
-            raise ValueError("coupons in memory need a note with memory")
 
     def aged(self, years: float) -> CouponNote:
         """The same note ``years`` later: every date comes closer (for theta).
@@ -194,7 +180,7 @@ class CouponNote:
         """
         p = np.asarray(worst_pct, dtype=np.float64)
         # ending below the barrier is a breach whatever the observation (maturity is observed)
-        hit = (p < self.protection_barrier) | breached | self.barrier_breached
+        hit = (p < self.protection_barrier) | breached
         loss = np.where(hit, np.maximum(self.put_strike - p, 0.0) / self.put_strike, 0.0)
         return np.asarray(NOTIONAL * (1.0 - loss))
 
@@ -213,8 +199,8 @@ class CouponNote:
 
         Applies to a reverse convertible or a barrier reverse convertible on one underlying.
 
-        ``ZC(coupons) + 100 ZC(T) - (100 / K) x PutDownAndIn(K, B)``, or a vanilla put once the
-        barrier is breached or when it sits at or above the strike with European observation.
+        ``ZC(coupons) + 100 ZC(T) - (100 / K) x PutDownAndIn(K, B)``; the down-and-in put is a
+        vanilla put when the barrier sits at or above the strike with European observation.
         """
         if self.callable or any(o.coupon_level > 0.0 for o in self.observations):
             return None
@@ -226,14 +212,8 @@ class CouponNote:
             if o.coupon > 0.0
         ]
         legs.append(NoteLeg("Zero-coupon bond", ZeroCoupon(t), NOTIONAL))
-        put: BarrierOption | EuropeanOption
-        if self.barrier_breached:
-            put = EuropeanOption("put", k, t)
-        else:
-            observations = (
-                self.daily_observations if self.monitoring is Monitoring.DISCRETE else None
-            )
-            put = BarrierOption("put", "down-and-in", k, h, t, self.monitoring, observations)
+        observations = self.daily_observations if self.monitoring is Monitoring.DISCRETE else None
+        put = BarrierOption("put", "down-and-in", k, h, t, self.monitoring, observations)
         legs.append(NoteLeg("Short put", put, -NOTIONAL / k))
 
         def formula(p: FloatArray) -> FloatArray:
@@ -247,11 +227,11 @@ class CouponNote:
 # --- Schedules ----------------------------------------------------------------------------
 
 
-def schedule(maturity: float, frequency: int, elapsed: float = 0.0) -> list[tuple[int, float]]:
-    """Observation dates of a note issued ``elapsed`` years ago.
+def schedule(maturity: float, frequency: int) -> list[tuple[int, float]]:
+    """Observation dates of a note issued today.
 
-    Returns ``(k, t)`` pairs: ``k`` counts observations from issue (1 for the first) and ``t``
-    is the time from today, for the dates still to come.
+    Returns ``(k, t)`` pairs: ``k`` counts the observations (1 for the first) and ``t`` is the
+    time of the date in years.
     """
     if not (np.isfinite(maturity) and maturity > 0.0):
         raise ValueError("maturity must be positive")
@@ -260,10 +240,7 @@ def schedule(maturity: float, frequency: int, elapsed: float = 0.0) -> list[tupl
     n = round(maturity * frequency)
     if n < 1 or not np.isclose(n / frequency, maturity):
         raise ValueError("maturity must be a whole number of observation periods")
-    if not (np.isfinite(elapsed) and 0.0 <= elapsed < maturity):
-        raise ValueError("elapsed time must be between 0 and the maturity")
-    out = [(k, k / frequency - elapsed) for k in range(1, n + 1)]
-    return [(k, t) for k, t in out if t > _TIME_TOL]
+    return [(k, k / frequency) for k in range(1, n + 1)]
 
 
 def _autocall_level(k: int, n: int, level: float, non_call: int, step_down: float) -> float | None:
@@ -273,37 +250,22 @@ def _autocall_level(k: int, n: int, level: float, non_call: int, step_down: floa
     return max(level - (k - non_call - 1) * step_down, 1e-6)
 
 
-@dataclass(frozen=True)
-class LifeState:
-    """State of a note already alive."""
-
-    elapsed: float = 0.0
-    memory_accrued: float = 0.0
-    barrier_breached: bool = False
-
-
-NEW_NOTE = LifeState()  # a note priced at issue
-
-
 def reverse_convertible(
     *,
     maturity: float,
     frequency: int,
     coupon_pa: float,
     strike: float = 100.0,
-    state: LifeState = NEW_NOTE,
 ) -> CouponNote:
     """Certain coupons; at maturity the notional, or ``performance / strike`` below the strike."""
     obs = tuple(
-        Observation(t, coupon_pa / frequency, 0.0)
-        for _, t in schedule(maturity, frequency, state.elapsed)
+        Observation(t, coupon_pa / frequency, 0.0) for _, t in schedule(maturity, frequency)
     )
     return CouponNote(
         "Reverse convertible",
         obs,
         protection_barrier=strike,
         put_strike=strike,
-        barrier_breached=state.barrier_breached,
     )
 
 
@@ -315,12 +277,10 @@ def barrier_reverse_convertible(
     barrier: float,
     strike: float = 100.0,
     monitoring: Monitoring = Monitoring.EUROPEAN,
-    state: LifeState = NEW_NOTE,
 ) -> CouponNote:
     """Certain coupons; the capital is at risk only once the barrier has been breached."""
     obs = tuple(
-        Observation(t, coupon_pa / frequency, 0.0)
-        for _, t in schedule(maturity, frequency, state.elapsed)
+        Observation(t, coupon_pa / frequency, 0.0) for _, t in schedule(maturity, frequency)
     )
     return CouponNote(
         "Barrier reverse convertible",
@@ -328,7 +288,6 @@ def barrier_reverse_convertible(
         protection_barrier=barrier,
         put_strike=strike,
         monitoring=monitoring,
-        barrier_breached=state.barrier_breached,
     )
 
 
@@ -343,7 +302,6 @@ def autocallable_reverse_convertible(
     non_call: int = 0,
     strike: float = 100.0,
     monitoring: Monitoring = Monitoring.EUROPEAN,
-    state: LifeState = NEW_NOTE,
 ) -> CouponNote:
     """A (barrier) reverse convertible that can be called back early, without memory.
 
@@ -359,7 +317,7 @@ def autocallable_reverse_convertible(
             0.0,
             _autocall_level(k, n, autocall_level, non_call, step_down),
         )
-        for k, t in schedule(maturity, frequency, state.elapsed)
+        for k, t in schedule(maturity, frequency)
     )
     if barrier is None:
         return CouponNote(
@@ -367,7 +325,6 @@ def autocallable_reverse_convertible(
             obs,
             protection_barrier=strike,
             put_strike=strike,
-            barrier_breached=state.barrier_breached,
         )
     return CouponNote(
         "Autocallable barrier reverse convertible",
@@ -375,7 +332,6 @@ def autocallable_reverse_convertible(
         protection_barrier=barrier,
         put_strike=strike,
         monitoring=monitoring,
-        barrier_breached=state.barrier_breached,
     )
 
 
@@ -391,7 +347,6 @@ def athena(
     non_call: int = 0,
     strike: float = 100.0,
     monitoring: Monitoring = Monitoring.EUROPEAN,
-    state: LifeState = NEW_NOTE,
 ) -> CouponNote:
     """Autocall paying, when called, every coupon since issue (coupons accumulate).
 
@@ -400,7 +355,7 @@ def athena(
     default the last autocall level).
     """
     n = round(maturity * frequency)
-    dates = schedule(maturity, frequency, state.elapsed)
+    dates = schedule(maturity, frequency)
     last_call = _autocall_level(n - 1, n, autocall_level, non_call, step_down) if n > 1 else None
     final_level = (
         final_coupon_level if final_coupon_level is not None else (last_call or autocall_level)
@@ -417,8 +372,6 @@ def athena(
         put_strike=strike,
         monitoring=monitoring,
         memory=True,
-        memory_accrued=state.memory_accrued,
-        barrier_breached=state.barrier_breached,
     )
 
 
@@ -435,7 +388,6 @@ def phoenix(
     non_call: int = 0,
     strike: float = 100.0,
     monitoring: Monitoring = Monitoring.EUROPEAN,
-    state: LifeState = NEW_NOTE,
 ) -> CouponNote:
     """Autocall with conditional coupons paid at or above a lower coupon level."""
     n = round(maturity * frequency)
@@ -446,7 +398,7 @@ def phoenix(
             coupon_level,
             _autocall_level(k, n, autocall_level, non_call, step_down),
         )
-        for k, t in schedule(maturity, frequency, state.elapsed)
+        for k, t in schedule(maturity, frequency)
     )
     return CouponNote(
         "Phoenix autocall",
@@ -455,8 +407,6 @@ def phoenix(
         put_strike=strike,
         monitoring=monitoring,
         memory=memory,
-        memory_accrued=state.memory_accrued if memory else 0.0,
-        barrier_breached=state.barrier_breached,
     )
 
 
@@ -475,7 +425,7 @@ class CouponParam:
     solvable: bool = False  # offered by the solver
 
 
-Builder = Callable[[Mapping[str, float], float, int, Monitoring, LifeState], CouponNote]
+Builder = Callable[[Mapping[str, float], float, int, Monitoring], CouponNote]
 
 
 @dataclass(frozen=True)
@@ -495,11 +445,10 @@ class CouponNoteSpec:
         maturity: float,
         frequency: int,
         monitoring: Monitoring = Monitoring.EUROPEAN,
-        state: LifeState = NEW_NOTE,
     ) -> CouponNote:
         """Build the note from parameter values (defaults for missing ones)."""
         full = {p.key: values.get(p.key, p.default) for p in self.params}
-        return self.builder(full, maturity, frequency, monitoring, state)
+        return self.builder(full, maturity, frequency, monitoring)
 
     def param(self, key: str) -> CouponParam:
         """The parameter with this key."""
@@ -530,8 +479,8 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
         "A high certain coupon; at maturity the notional, or the performance if it ends below "
         "the strike: the investor has sold a put.",
         (COUPON, STRIKE),
-        lambda v, t, f, mon, st: reverse_convertible(
-            maturity=t, frequency=f, coupon_pa=v["coupon_pa"], strike=v["strike"], state=st
+        lambda v, t, f, mon: reverse_convertible(
+            maturity=t, frequency=f, coupon_pa=v["coupon_pa"], strike=v["strike"]
         ),
         monitoring_choice=False,
     ),
@@ -541,14 +490,13 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
         "A certain coupon; the capital is at risk only if the barrier is breached: the investor "
         "has sold a down-and-in put.",
         (replace(COUPON, default=6.0), BARRIER, STRIKE),
-        lambda v, t, f, mon, st: barrier_reverse_convertible(
+        lambda v, t, f, mon: barrier_reverse_convertible(
             maturity=t,
             frequency=f,
             coupon_pa=v["coupon_pa"],
             barrier=v["barrier"],
             strike=v["strike"],
             monitoring=mon,
-            state=st,
         ),
     ),
     CouponNoteSpec(
@@ -557,7 +505,7 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
         "A certain coupon at each date until the note is called back at par, at or above the "
         "autocall barrier; if never called, the performance below the strike at maturity.",
         (COUPON, AUTOCALL, STEP_DOWN, NON_CALL, STRIKE),
-        lambda v, t, f, mon, st: autocallable_reverse_convertible(
+        lambda v, t, f, mon: autocallable_reverse_convertible(
             maturity=t,
             frequency=f,
             coupon_pa=v["coupon_pa"],
@@ -565,7 +513,6 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
             step_down=v["step_down"],
             non_call=round(v["non_call"]),
             strike=v["strike"],
-            state=st,
         ),
         monitoring_choice=False,
     ),
@@ -575,7 +522,7 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
         "A certain coupon at each date until the note is called back at par; if never called, "
         "the capital is at risk only once the barrier has been breached.",
         (replace(COUPON, default=6.0), AUTOCALL, BARRIER, STEP_DOWN, NON_CALL, STRIKE),
-        lambda v, t, f, mon, st: autocallable_reverse_convertible(
+        lambda v, t, f, mon: autocallable_reverse_convertible(
             maturity=t,
             frequency=f,
             coupon_pa=v["coupon_pa"],
@@ -585,7 +532,6 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
             non_call=round(v["non_call"]),
             strike=v["strike"],
             monitoring=mon,
-            state=st,
         ),
     ),
     CouponNoteSpec(
@@ -594,7 +540,7 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
         "Called back at par as soon as the worst performance is at or above the autocall "
         "barrier, with every coupon since issue; capital at risk below the barrier at maturity.",
         (COUPON, AUTOCALL, BARRIER, STEP_DOWN, NON_CALL, STRIKE),
-        lambda v, t, f, mon, st: athena(
+        lambda v, t, f, mon: athena(
             maturity=t,
             frequency=f,
             coupon_pa=v["coupon_pa"],
@@ -604,7 +550,6 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
             non_call=round(v["non_call"]),
             strike=v["strike"],
             monitoring=mon,
-            state=st,
         ),
     ),
     CouponNoteSpec(
@@ -624,7 +569,7 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
             NON_CALL,
             STRIKE,
         ),
-        lambda v, t, f, mon, st: phoenix(
+        lambda v, t, f, mon: phoenix(
             maturity=t,
             frequency=f,
             coupon_pa=v["coupon_pa"],
@@ -636,7 +581,6 @@ COUPON_NOTE_CATALOG: tuple[CouponNoteSpec, ...] = (
             non_call=round(v["non_call"]),
             strike=v["strike"],
             monitoring=mon,
-            state=st,
         ),
     ),
 )

@@ -24,7 +24,6 @@ from spricer.products.coupon_notes import (
     FREQUENCIES,
     CouponNote,
     CouponNoteSpec,
-    LifeState,
 )
 from web import registry
 from web.market import MATURITY, MarketData, funding_bp, market_from_data
@@ -60,9 +59,6 @@ def default_terms(spec: CouponNoteSpec) -> Terms:
         "notional": 1_000_000.0,
         "spread_bp": None,  # the market's funding spread
         "monitoring": "european",
-        "elapsed": 0.0,
-        "memory_accrued": 0.0,
-        "breached": False,
     }
     for p in spec.params:
         terms[p.key] = bool(p.default) if p.kind == "toggle" else p.default
@@ -92,11 +88,10 @@ class CouponTerms:
     notional: float
     spread: float
     monitoring: Monitoring
-    state: LifeState
 
     def build(self, values: dict[str, float]) -> CouponNote:
         """The note with other term values (same dates and barrier observation)."""
-        return self.spec.build(values, self.maturity, self.frequency, self.monitoring, self.state)
+        return self.spec.build(values, self.maturity, self.frequency, self.monitoring)
 
 
 def build_coupon(spec: CouponNoteSpec, terms: Terms, funding: float = 0.0) -> CouponTerms:
@@ -125,14 +120,9 @@ def build_coupon(spec: CouponNoteSpec, terms: Terms, funding: float = 0.0) -> Co
         if spec.monitoring_choice
         else Monitoring.EUROPEAN
     )
-    state = LifeState(
-        _number(terms, "elapsed", "The years since issue", positive=False),
-        _number(terms, "memory_accrued", "The coupons in memory", positive=False),
-        bool(terms.get("breached")),
-    )
-    note = spec.build(values, maturity, frequency, monitoring, state)
+    note = spec.build(values, maturity, frequency, monitoring)
     return CouponTerms(
-        spec, note, values, maturity, frequency, issue_price, notional, spread, monitoring, state
+        spec, note, values, maturity, frequency, issue_price, notional, spread, monitoring
     )
 
 
@@ -231,6 +221,32 @@ def nearest_rows(names: list[str], rows: Rows) -> Rows:
     ]
 
 
+def correlation_pairs(names: list[str], previous: Rows | None = None) -> Rows:
+    """One line per pair of underlyings, as typed on the page: pairs already typed are kept."""
+    known = {(str(r["First"]), str(r["Second"])): r["Correlation"] for r in previous or []}
+    return [
+        {"First": a, "Second": b, "Correlation": known.get((a, b), DEFAULT_CORRELATION)}
+        for i, a in enumerate(names)
+        for b in names[i + 1 :]
+    ]
+
+
+def pairs_to_rows(names: list[str], pairs: Rows) -> Rows:
+    """The correlation matrix of the pairs, as rows (one per underlying), the same both ways."""
+    typed = [{"Name": p["First"], str(p["Second"]): p["Correlation"]} for p in pairs]
+    mirrored = [{"Name": p["Second"], str(p["First"]): p["Correlation"]} for p in pairs]
+    return correlation_rows(names, typed + mirrored)
+
+
+def nearest_pairs(names: list[str], pairs: Rows) -> Rows:
+    """The nearest valid correlation matrix to the pairs typed, as pairs again."""
+    fixed = {str(r["Name"]): r for r in nearest_rows(names, pairs_to_rows(names, pairs))}
+    return [
+        {"First": p["First"], "Second": p["Second"], "Correlation": fixed[p["First"]][p["Second"]]}
+        for p in pairs
+    ]
+
+
 def basket_of(rows: Rows, correlation: Rows | None, data: MarketData) -> Basket:
     """The underlyings typed on the page; ValueError with a readable message."""
     if not rows:
@@ -263,11 +279,6 @@ def result_json(result: CouponNoteMonteCarlo) -> dict[str, Any]:
     return {
         "total": _estimate(result.total),
         "legs": [_estimate(e) for e in result.legs],
-        "calls": [_estimate(e) for e in result.call_probability],
-        "life": _estimate(result.expected_life),
-        "loss": _estimate(result.loss_probability),
-        "breach": _estimate(result.breach_probability),
-        "paths": result.total.n_paths,
     }
 
 
@@ -294,11 +305,11 @@ def _brick_terms(note: CouponNote) -> dict[str, str]:
 def brick_rows(
     note: CouponNote, result: dict[str, Any], greeks: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
-    """The bricks on common paths then the total: price with its error, and Greeks if computed."""
+    """The bricks on common paths then the total: price, and Greeks if computed."""
     terms = _brick_terms(note)
     legs = (greeks or {}).get("legs", [{}] * len(LEG_NAMES))
     rows = []
-    for name, (value, se), leg in zip(LEG_NAMES, result["legs"], legs, strict=True):
+    for name, (value, _), leg in zip(LEG_NAMES, result["legs"], legs, strict=True):
         if name == LEG_NAMES[1] and not note.callable:
             continue
         rows.append(
@@ -306,17 +317,15 @@ def brick_rows(
                 "Brick": name,
                 "Terms": terms[name],
                 "Price (%)": value,
-                "Error (%)": se,
                 **{key: leg.get(key) for key in GREEKS},
             }
         )
-    now = greeks_now(greeks)[0] if greeks else dict.fromkeys(GREEKS)
+    now = greeks_now(greeks) if greeks else dict.fromkeys(GREEKS)
     rows.append(
         {
             "Brick": "Total",
             "Terms": "",
             "Price (%)": result["total"][0],
-            "Error (%)": result["total"][1],
             **now,
         }
     )
@@ -329,9 +338,9 @@ def greeks_json(greeks: NoteGreeks, basket: Basket, rows: Rows, notional: float)
         "assets": [
             {
                 "name": a.name,
-                "delta": _estimate(a.delta),
-                "gamma": _estimate(a.gamma),
-                "vega": _estimate(a.vega),
+                "delta": a.delta.value,
+                "gamma": a.gamma.value,
+                "vega": a.vega.value,
             }
             for a in greeks.assets
         ],
@@ -345,54 +354,29 @@ def greeks_json(greeks: NoteGreeks, basket: Basket, rows: Rows, notional: float)
             }
             for leg in greeks.legs
         ],
-        "theta": None if greeks.theta is None else _estimate(greeks.theta),
-        "rho": _estimate(greeks.rho),
+        "theta": None if greeks.theta is None else greeks.theta.value,
+        "rho": greeks.rho.value,
         "spots": [m.spot for m in basket.markets],
         "rows": rows,
         "notional": notional,
     }
 
 
-def greeks_now(greeks: dict[str, Any]) -> tuple[dict[str, float | None], dict[str, float]]:
-    """The Greeks of the note, all underlyings together, and their standard errors."""
-
-    def total(key: str) -> tuple[float, float]:
-        values = [a[key] for a in greeks["assets"]]
-        return sum(v for v, _ in values), sum(se**2 for _, se in values) ** 0.5
-
-    delta, gamma, vega = total("delta"), total("gamma"), total("vega")
-    theta, rho = greeks["theta"], greeks["rho"]
-    return (
-        {
-            "Delta (%)": delta[0],
-            "Gamma (%)": gamma[0],
-            "Vega (%)": vega[0],
-            "Theta (%)": None if theta is None else theta[0],
-            "Rho (%)": rho[0],
-        },
-        {
-            "Delta (%)": delta[1],
-            "Gamma (%)": gamma[1],
-            "Vega (%)": vega[1],
-            "Theta (%)": 0.0 if theta is None else theta[1],
-            "Rho (%)": rho[1],
-        },
-    )
+def greeks_now(greeks: dict[str, Any]) -> dict[str, float | None]:
+    """The Greeks of the note, all underlyings together."""
+    assets = greeks["assets"]
+    return {
+        "Delta (%)": sum(a["delta"] for a in assets),
+        "Gamma (%)": sum(a["gamma"] for a in assets),
+        "Vega (%)": sum(a["vega"] for a in assets),
+        "Theta (%)": greeks["theta"],
+        "Rho (%)": greeks["rho"],
+    }
 
 
-def schedule_rows(note: CouponNote, result: dict[str, Any] | None) -> list[list[Any]]:
-    """Date, coupon, coupon barrier, autocall barrier and call probability of each date."""
-    calls = result["calls"] if result else [[None, None]] * len(note.observations)
-    return [
-        [
-            o.time,
-            o.coupon,
-            o.coupon_level,
-            o.autocall_level,
-            None if p is None else 100.0 * p,
-        ]
-        for o, (p, _) in zip(note.observations, calls, strict=True)
-    ]
+def schedule_rows(note: CouponNote) -> list[list[Any]]:
+    """Date, coupon, coupon barrier and autocall barrier of each observation."""
+    return [[o.time, o.coupon, o.coupon_level, o.autocall_level] for o in note.observations]
 
 
 def coupon_spec_of(store: dict[str, Any]) -> CouponNoteSpec:

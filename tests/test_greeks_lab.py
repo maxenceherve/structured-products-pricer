@@ -166,8 +166,8 @@ def test_monte_carlo_errors_and_a_missing_theta():
         "Rho (%)": 0.0,
     }
     noisy = {k: np.sin(spots) for k in FIRST_ORDER}
-    errors = {k: 0.5 for k in FIRST_ORDER}
-    text = _text(*gx.greek_cards("note", now, spots, noisy, {}, "today's level", errors))
-    assert "+10.0 ± 0.5 %" in text
+    text = _text(*gx.greek_cards("note", now, spots, noisy, {}, "today's level", noisy=True))
+    assert "+10.00 %" in text
+    assert "±" not in text  # no standard error on the Greeks
     assert "falls within the next day" in text
     assert "changes sign" not in text  # a Monte Carlo gamma crosses zero through noise alone

@@ -2,9 +2,9 @@
 
 A :class:`Note` is written in percent of its notional and in percent of the underlying's
 initial level, the way a term sheet is. Each leg is a brick held in a quantity per note of
-notional 100, with a role that says what it does ("Capital protection (bond)", "Bonus
-digital"...). Strikes are converted once to absolute levels (``percent x initial``), so the
-volatility smile is always read at the true moneyness, whatever the current spot.
+notional 100, under the name of the brick ("Zero-coupon bond", "Long call"...). Strikes are
+converted once to absolute levels (``percent x initial``), so the volatility smile is always
+read at the true moneyness, whatever the current spot.
 
 The note is a liability of its issuer: every cash flow, the bond part and the options alike,
 is discounted at the risk-free rate plus the issuer's credit spread, while the underlying keeps

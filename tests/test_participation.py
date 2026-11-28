@@ -213,7 +213,7 @@ def test_catalog_names_are_unique_and_found():
 
 def _legs(name, values=None):
     note = pc.find_certificate(name).build(values or {}, T, INITIAL)
-    return [(leg.role.split(" (")[0], round(leg.quantity * INITIAL, 6)) for leg in note.legs]
+    return [(leg.role, round(leg.quantity * INITIAL, 6)) for leg in note.legs]
 
 
 def test_the_usual_decompositions():

@@ -2,7 +2,7 @@
 
 Each function returns the levels (in % of today's spot for an option, of the initial level for
 a note) and named rows of amounts in % of the notional, ready for a table under the payoff
-chart or in the product sheet.
+chart.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ def coupon_scenarios(note: CouponNote, price: float | None = None) -> tuple[list
     perf = np.array(levels)
     never = np.asarray(note.maturity_payoff(perf, False), dtype=np.float64)
     extra = 0.0 if price is None else _certain_coupons(note) - price
-    if note.monitoring is Monitoring.EUROPEAN or note.barrier_breached:
+    if note.monitoring is Monitoring.EUROPEAN:
         rows = [("Paid at maturity", list(never))]
         if price is not None:
             rows.append(("Gain on the price paid", list(never + extra)))

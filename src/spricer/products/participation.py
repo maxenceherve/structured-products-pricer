@@ -60,10 +60,10 @@ def _check_upside(participation: float, strike: float, cap: float | None) -> Non
 
 def _add_upside(b: _Builder, participation: float, strike: float, cap: float | None) -> None:
     """The underlying, ``participation`` % of its rise above ``strike``, up to ``cap``."""
-    b.underlying("Zero-strike call (the underlying)")
-    b.option("Long call (participation above the strike)", "call", strike, participation - 100.0)
+    b.underlying("Zero-strike call")
+    b.option("Long call", "call", strike, participation - 100.0)
     if cap is not None:
-        b.option("Short call (cap)", "call", cap, -participation)
+        b.option("Short call", "call", cap, -participation)
 
 
 def _upside(p: FloatArray, participation: float, strike: float, cap: float | None) -> FloatArray:
@@ -120,7 +120,7 @@ def barrier_outperformance_certificate(
     b = _Builder(initial, maturity)
     _add_upside(b, participation, strike, cap)
     b.barrier_option(
-        "Long put down-and-out (capital back while the barrier holds)",
+        "Long put down-and-out",
         "put",
         "down-and-out",
         100.0,
@@ -178,7 +178,7 @@ def bonus_certificate(
     )
     for level, quantity in puts:
         b.barrier_option(
-            f"Long put down-and-out (bonus) K {level:g}%",
+            "Long put down-and-out",
             "put",
             "down-and-out",
             level,
@@ -226,7 +226,7 @@ def twin_win_certificate(
     _add_upside(b, participation_up, strike, cap)
     # 1 + down puts: one gives the capital back, the others turn the fall into a gain
     b.barrier_option(
-        "Long puts down-and-out (the fall turned into a gain)",
+        "Long puts down-and-out",
         "put",
         "down-and-out",
         strike,
@@ -260,9 +260,9 @@ def _cushioned(
     role, level, quantity = loss
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", 100.0)
-    b.option("Long call (upside)", "call", strike, participation)
+    b.option("Long call", "call", strike, participation)
     if cap is not None:
-        b.option("Short call (cap)", "call", cap, -participation)
+        b.option("Short call", "call", cap, -participation)
     b.option(role, "put", level, quantity)
 
     def formula(p: FloatArray) -> FloatArray:
@@ -302,7 +302,7 @@ def airbag_certificate(
         cap,
         maturity,
         initial,
-        ("Short put (airbag)", airbag, -100.0 * 100.0 / airbag),
+        ("Short put", airbag, -100.0 * 100.0 / airbag),
         below,
     )
 
@@ -333,7 +333,7 @@ def buffer_certificate(
         cap,
         maturity,
         initial,
-        ("Short put (beyond the buffer)", buffer, -100.0),
+        ("Short put", buffer, -100.0),
         below,
     )
 
@@ -383,9 +383,9 @@ def reverse_bonus_certificate(
     if cap is not None and not bonus < cap < gearing * reverse_level:
         raise ValueError("the cap must be between the bonus and participation x reverse level")
     b = _Builder(initial, maturity)
-    b.option("Long put (reverse)", "put", reverse_level, participation)
+    b.option("Long put", "put", reverse_level, participation)
     b.barrier_option(
-        "Long call up-and-out (bonus)",
+        "Long call up-and-out",
         "call",
         "up-and-out",
         bonus_strike,
@@ -395,7 +395,7 @@ def reverse_bonus_certificate(
         observations,
     )
     if cap is not None:
-        b.option("Short put (cap)", "put", reverse_level - cap / gearing, -participation)
+        b.option("Short put", "put", reverse_level - cap / gearing, -participation)
 
     def formula(p: FloatArray) -> FloatArray:
         reverse = gearing * np.maximum(reverse_level - p, 0.0)
@@ -416,8 +416,8 @@ def discount_certificate(*, cap: float, maturity: float, initial: float) -> Note
     """The underlying bought at a discount, paid at most ``cap``."""
     _positive(cap=cap)
     b = _Builder(initial, maturity)
-    b.underlying("Zero-strike call (the underlying)")
-    b.option("Short call (cap)", "call", cap, -100.0)
+    b.underlying("Zero-strike call")
+    b.option("Short call", "call", cap, -100.0)
 
     def formula(p: FloatArray) -> FloatArray:
         return np.asarray(np.minimum(p, cap))

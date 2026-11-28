@@ -1,0 +1,20 @@
+# The look of the site: ink on white paper, ledger green for actions.
+[theme]
+base = "light"
+primaryColor = "#1e6b57"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#edf3ea"
+textColor = "#1b2a41"
+borderColor = "#bfd1ba"
+font = "sans serif"
+baseRadius = "small"
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

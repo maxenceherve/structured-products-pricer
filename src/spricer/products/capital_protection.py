@@ -164,9 +164,9 @@ def participation_note(
         raise ValueError("the cap must be above the participation strike")
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
-    b.option("Long call (participation)", "call", strike, participation)
+    b.option("Long call", "call", strike, participation)
     if cap is not None:
-        b.option("Short call (cap)", "call", cap, -participation)
+        b.option("Short call", "call", cap, -participation)
 
     def formula(p: FloatArray) -> FloatArray:
         width = None if cap is None else cap - strike
@@ -175,7 +175,7 @@ def participation_note(
     levels = (
         Level("Capital protection", protection, LevelKind.PAYOFF),
         Level("Long call strike", strike, LevelKind.PERFORMANCE),
-        *(() if cap is None else (Level("Short call strike (cap)", cap, LevelKind.PERFORMANCE),)),
+        *(() if cap is None else (Level("Cap", cap, LevelKind.PERFORMANCE),)),
     )
     return b.note("Participation note", formula, levels)
 
@@ -193,12 +193,12 @@ def bearish_participation_note(
     _positive(protection=protection, strike=strike, floor=floor)
     _non_negative(participation=participation)
     if floor is not None and floor >= strike:
-        raise ValueError("the floor must be below the participation strike")
+        raise ValueError("the short put strike must be below the long put strike")
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
-    b.option("Long put (participation)", "put", strike, participation)
+    b.option("Long put", "put", strike, participation)
     if floor is not None:
-        b.option("Short put (gain limit)", "put", floor, -participation)
+        b.option("Short put", "put", floor, -participation)
 
     def formula(p: FloatArray) -> FloatArray:
         width = None if floor is None else strike - floor
@@ -207,11 +207,7 @@ def bearish_participation_note(
     levels = (
         Level("Capital protection", protection, LevelKind.PAYOFF),
         Level("Long put strike", strike, LevelKind.PERFORMANCE),
-        *(
-            ()
-            if floor is None
-            else (Level("Short put strike (gain limit)", floor, LevelKind.PERFORMANCE),)
-        ),
+        *(() if floor is None else (Level("Short put strike", floor, LevelKind.PERFORMANCE),)),
     )
     return b.note("Bearish participation note", formula, levels)
 
@@ -251,7 +247,7 @@ def shark_note(
     b.bond("Zero-coupon bond", protection)
     barrier_type: BarrierType = "up-and-out" if up else "down-and-out"
     b.barrier_option(
-        f"Long {kind} {barrier_type} (participation)",
+        f"Long {kind} {barrier_type}",
         kind,
         barrier_type,
         strike,
@@ -262,7 +258,7 @@ def shark_note(
     )
     european = monitoring is Monitoring.EUROPEAN
     b.one_touch(
-        f"Long digital {kind} (rebate)" if european else "Long one-touch (rebate)",
+        f"Long digital {kind}" if european else "Long one-touch",
         direction,
         barrier,
         rebate,
@@ -319,17 +315,17 @@ def bonus_note(
         # protection: a bond paying the barrier level, a protection put, and a short
         # down-and-in put that hands the underlying's fall below the barrier to the investor.
         b.bond("Zero-coupon bond", barrier)
-        b.option("Long put (capital protection)", "put", protection, 100.0)
+        b.option("Long put", "put", protection, 100.0)
         b.barrier_option(
             "Short put down-and-in", "put", "down-and-in", barrier, barrier, -100.0, monitoring
         )
-        b.digital("Long digital call (bonus)", "call", barrier, bonus - barrier)
+        b.digital("Long digital call", "call", barrier, bonus - barrier)
     else:
         b.bond("Zero-coupon bond", protection)
-        b.digital("Long digital call (bonus)", "call", barrier, bonus - protection)
-    b.option("Long call (participation)", "call", strike, participation)
+        b.digital("Long digital call", "call", barrier, bonus - protection)
+    b.option("Long call", "call", strike, participation)
     if cap is not None:
-        b.option("Short call (cap)", "call", cap, -participation)
+        b.option("Short call", "call", cap, -participation)
 
     def formula(p: FloatArray) -> FloatArray:
         width = None if cap is None else cap - strike
@@ -341,7 +337,7 @@ def bonus_note(
         Level("Bonus level", bonus, LevelKind.PAYOFF),
         Level("Bonus barrier", barrier, LevelKind.PERFORMANCE),
         Level("Long call strike", strike, LevelKind.PERFORMANCE),
-        *(() if cap is None else (Level("Short call strike (cap)", cap, LevelKind.PERFORMANCE),)),
+        *(() if cap is None else (Level("Cap", cap, LevelKind.PERFORMANCE),)),
     )
     return b.note("Bonus note", formula, levels, monitoring)
 
@@ -369,13 +365,13 @@ def twin_win_note(
     if not call_strike < cap:
         raise ValueError("the cap must be above the call strike")
     if not floor < put_strike:
-        raise ValueError("the downside limit (floor) must be below the put strike")
+        raise ValueError("the short put strike must be below the put strike")
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
-    b.option("Long call (upside)", "call", call_strike, participation_up)
-    b.option("Short call (upside cap)", "call", cap, -participation_up)
-    b.option("Long put (downside)", "put", put_strike, participation_down)
-    b.option("Short put (downside limit)", "put", floor, -participation_down)
+    b.option("Long call", "call", call_strike, participation_up)
+    b.option("Short call", "call", cap, -participation_up)
+    b.option("Long put", "put", put_strike, participation_down)
+    b.option("Short put", "put", floor, -participation_down)
 
     def formula(p: FloatArray) -> FloatArray:
         up = participation_up / 100.0 * np.clip(p - call_strike, 0.0, cap - call_strike)
@@ -386,8 +382,8 @@ def twin_win_note(
         Level("Capital protection", protection, LevelKind.PAYOFF),
         Level("Long call strike", call_strike, LevelKind.PERFORMANCE),
         Level("Long put strike", put_strike, LevelKind.PERFORMANCE),
-        Level("Short call strike (cap)", cap, LevelKind.PERFORMANCE),
-        Level("Short put strike (downside limit)", floor, LevelKind.PERFORMANCE),
+        Level("Cap", cap, LevelKind.PERFORMANCE),
+        Level("Short put strike", floor, LevelKind.PERFORMANCE),
     )
     return b.note("Twin-win note", formula, levels)
 
@@ -407,7 +403,7 @@ def digital_coupon_note(
     _non_negative(coupon=coupon)
     b = _Builder(initial, maturity)
     b.bond("Zero-coupon bond", protection)
-    b.digital("Long digital call (coupon)", "call", barrier, coupon)
+    b.digital("Long digital call", "call", barrier, coupon)
 
     def formula(p: FloatArray) -> FloatArray:
         return protection + np.where(p >= barrier, coupon, 0.0)
@@ -474,7 +470,7 @@ NOTE_CATALOG: tuple[NoteSpec, ...] = (
             NoteParam("strike", "Long call strike", 100.0),
             PARTICIPATION,
             NoteParam("capped", "Capped", 1.0, kind="toggle"),
-            NoteParam("cap", "Cap (short call strike)", 130.0),
+            NoteParam("cap", "Cap", 130.0),
         ),
         lambda v, t, s0, mon, obs: participation_note(
             protection=v["protection"],
@@ -492,8 +488,8 @@ NOTE_CATALOG: tuple[NoteSpec, ...] = (
             PROTECTION,
             NoteParam("strike", "Long put strike", 100.0),
             PARTICIPATION,
-            NoteParam("limited", "Gain limited", 1.0, kind="toggle"),
-            NoteParam("floor", "Gain limit (short put strike)", 70.0),
+            NoteParam("limited", "Short put", 1.0, kind="toggle"),
+            NoteParam("floor", "Short put strike", 70.0),
         ),
         lambda v, t, s0, mon, obs: bearish_participation_note(
             protection=v["protection"],
@@ -565,7 +561,7 @@ NOTE_CATALOG: tuple[NoteSpec, ...] = (
             NoteParam("strike", "Long call strike", 108.0),
             PARTICIPATION,
             NoteParam("capped", "Capped", 1.0, kind="toggle"),
-            NoteParam("cap", "Cap (short call strike)", 122.0),
+            NoteParam("cap", "Cap", 122.0),
         ),
         lambda v, t, s0, mon, obs: bonus_note(
             protection=v["protection"],
@@ -588,10 +584,10 @@ NOTE_CATALOG: tuple[NoteSpec, ...] = (
             PROTECTION,
             NoteParam("call_strike", "Call strike", 100.0, "The upside starts above it."),
             NoteParam("participation_up", "Upside participation", 100.0),
-            NoteParam("cap", "Upside cap (short call strike)", 130.0),
+            NoteParam("cap", "Cap", 130.0),
             NoteParam("put_strike", "Put strike", 100.0, "The downside gain starts below it."),
             NoteParam("participation_down", "Downside participation", 100.0),
-            NoteParam("floor", "Downside limit (short put strike)", 70.0),
+            NoteParam("floor", "Short put strike", 70.0),
         ),
         lambda v, t, s0, mon, obs: twin_win_note(
             protection=v["protection"],
