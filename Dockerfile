@@ -7,7 +7,7 @@ COPY src ./src
 COPY web ./web
 COPY .streamlit ./.streamlit
 COPY streamlit_app.py ./
-RUN uv sync --locked --no-dev --extra web
+RUN uv sync --locked --no-dev
 ENV PORT=8501
 EXPOSE 8501
 CMD ["sh", "-c", "uv run --no-sync streamlit run streamlit_app.py --server.port ${PORT} --server.address 0.0.0.0"]

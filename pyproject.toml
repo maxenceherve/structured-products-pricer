@@ -11,7 +11,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Maxence Hervé", email = "maxence.herve@edhec.com" }]
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.26", "scipy>=1.11"]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "plotly>=5.24", "streamlit>=1.67.0"]
 keywords = [
     "black-scholes",
     "monte-carlo",
@@ -30,12 +30,6 @@ classifiers = [
     "Topic :: Office/Business :: Financial :: Investment",
     "Topic :: Scientific/Engineering :: Mathematics",
     "Typing :: Typed",
-]
-
-[project.optional-dependencies]
-web = [
-    "plotly>=5.24",
-    "streamlit>=1.67.0",
 ]
 
 [project.urls]

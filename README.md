@@ -3,6 +3,9 @@
 A web app to price options and structured products on one volatility smile, and to see what
 they are made of: the payoff, the bricks, the Greeks and the hedge.
 
+**Try it online: [spricer.streamlit.app](https://spricer.streamlit.app)**. Nothing to install, it
+opens in the browser.
+
 ![The gallery of products](docs/home.png)
 
 ![A bonus note priced, then its bricks, Greeks and hedge](docs/demo.gif)
@@ -31,16 +34,6 @@ they are made of: the payoff, the bricks, the Greeks and the hedge.
 | Participation certificates | outperformance, bonus, twin-win, airbag, buffer, sprint… | closed forms |
 | Yield enhancement | discount certificate, reverse convertibles | Monte Carlo |
 | Autocallables | autocallable reverse convertibles, Athena, Phoenix | Monte Carlo |
-
-## Run it
-
-```bash
-git clone https://github.com/maxenceherve/structured-products-pricer.git
-cd structured-products-pricer
-uv run --extra web streamlit run streamlit_app.py
-```
-
-The app opens at http://localhost:8501.
 
 ## Layout
 
