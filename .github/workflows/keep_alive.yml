@@ -1,10 +1,10 @@
 name: Keep the app awake
 
 # Streamlit Community Cloud puts an app to sleep after hours without a visit: open it in a real
-# browser every few hours, and wake it up if it is asleep.
+# browser often (GitHub delays and skips many scheduled runs), and wake it up if it is asleep.
 on:
   schedule:
-    - cron: "17 */4 * * *"
+    - cron: "13,43 * * * *"
   workflow_dispatch:
 
 permissions:
